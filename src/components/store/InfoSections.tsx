@@ -6,6 +6,36 @@ import { whatsappUrl } from "@/lib/quote";
 
 import { BrandMark } from "./BrandMark";
 
+interface FlexibleStoreConfig {
+  name?: string;
+  tagline?: string;
+  shortDescription?: string;
+  whatsapp?: string;
+  whatsappNumber?: string;
+  whatsappDisplay?: string;
+  address?: string;
+  mapsUrl?: string;
+  pickupHours?: string[];
+  instagramHandle?: string;
+  instagramUrl?: string;
+  aboutTitle?: string;
+  aboutText?: string;
+  about?: {
+    title?: string;
+    paragraphs?: string[];
+  };
+  hero?: {
+    whatsappMessage?: string;
+  };
+  physicalStore?: {
+    title?: string;
+    address?: string;
+    neighborhood?: string;
+    cityState?: string;
+    hours?: string;
+  };
+}
+
 const steps = [
   {
     title: "Escolha o kit e a data",
@@ -50,6 +80,16 @@ export function HowItWorks() {
 }
 
 export function About() {
+  const cfg = storeConfig as unknown as FlexibleStoreConfig;
+  const aboutTitle = cfg.about?.title || cfg.aboutTitle || "Nossa história";
+  const paragraphs: string[] = Array.isArray(cfg.about?.paragraphs)
+    ? cfg.about.paragraphs
+    : cfg.aboutText
+      ? [cfg.aboutText]
+      : [
+          "Somos um ateliê de locação apaixonado por festas feitas em casa, com carinho e sem complicação.",
+        ];
+
   return (
     <section id="sobre" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-16 md:py-20">
       <div className="grid items-center gap-8 md:grid-cols-2 md:gap-14">
@@ -59,14 +99,14 @@ export function About() {
           loading="lazy"
           width={832}
           height={1040}
-          className="aspect-[4/5] w-full max-w-md rounded-3xl object-cover md:justify-self-end"
+          className="aspect-4/5 w-full max-w-md rounded-3xl object-cover md:justify-self-end"
         />
         <div>
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">Sobre</p>
-          <h2 className="mt-2 text-3xl font-semibold text-balance text-foreground sm:text-4xl">
-            {storeConfig.about.title}
+          <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
+            {aboutTitle}
           </h2>
-          {storeConfig.about.paragraphs.map((paragraph) => (
+          {paragraphs.map((paragraph) => (
             <p key={paragraph} className="mt-4 leading-relaxed text-muted-foreground">
               {paragraph}
             </p>
@@ -78,19 +118,46 @@ export function About() {
 }
 
 export function SiteFooter() {
+  const cfg = storeConfig as unknown as FlexibleStoreConfig;
+  const description = cfg.tagline || cfg.shortDescription || "";
+  const phone = cfg.whatsapp || cfg.whatsappNumber || "";
+  const heroMessage =
+    cfg.hero?.whatsappMessage ||
+    "Olá! Gostaria de consultar a disponibilidade de uma data para locação.";
+
+  const fullAddress =
+    cfg.address ||
+    [cfg.physicalStore?.address, cfg.physicalStore?.neighborhood, cfg.physicalStore?.cityState]
+      .filter(Boolean)
+      .join(" — ");
+
+  const mapsHref =
+    cfg.mapsUrl ||
+    (fullAddress
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`
+      : "");
+
+  const pickupLines: string[] = Array.isArray(cfg.pickupHours)
+    ? cfg.pickupHours
+    : cfg.physicalStore?.hours
+      ? [cfg.physicalStore.hours]
+      : ["Segunda a sexta: 9h às 18h", "Sábado: 9h às 13h"];
+
   return (
     <footer className="border-t border-border bg-card">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.2fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2.5">
             <BrandMark className="bg-primary text-primary-foreground" />
-            <span className="font-display text-lg font-semibold">{storeConfig.name}</span>
+            <span className="font-display text-lg font-semibold">{cfg.name}</span>
           </div>
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
-            {storeConfig.shortDescription}
-          </p>
+          {description && (
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              {description}
+            </p>
+          )}
           <a
-            href={whatsappUrl(storeConfig.whatsappNumber, storeConfig.hero.whatsappMessage)}
+            href={whatsappUrl(phone, heroMessage)}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-whatsapp px-5 text-sm font-semibold text-whatsapp-foreground transition-opacity hover:opacity-90"
@@ -100,49 +167,57 @@ export function SiteFooter() {
           </a>
         </div>
 
-        <div>
-          <h3 className="text-base font-semibold">Loja física</h3>
-          <a
-            href={storeConfig.mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 flex items-start gap-2 text-sm text-muted-foreground hover:text-primary"
-          >
-            <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>
-              {storeConfig.address}
-              <span className="mt-1 block font-medium text-foreground underline underline-offset-4">
-                Ver no Google Maps
+        {fullAddress && (
+          <div>
+            <h3 className="text-base font-semibold">
+              {cfg.physicalStore?.title || "Loja física"}
+            </h3>
+            <a
+              href={mapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex items-start gap-2 text-sm text-muted-foreground hover:text-primary"
+            >
+              <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                {fullAddress}
+                <span className="mt-1 block font-medium text-foreground underline underline-offset-4">
+                  Ver no Google Maps
+                </span>
               </span>
-            </span>
-          </a>
-        </div>
+            </a>
+          </div>
+        )}
 
         <div>
           <h3 className="text-base font-semibold">Retirada e devolução</h3>
           <ul className="mt-3 space-y-1.5 text-sm text-muted-foreground">
-            {storeConfig.pickupHours.map((line) => (
+            {pickupLines.map((line) => (
               <li key={line} className="flex items-start gap-2">
                 <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 {line}
               </li>
             ))}
           </ul>
-          <a
-            href={storeConfig.instagramUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary"
-          >
-            <Instagram className="size-4" aria-hidden="true" />
-            {storeConfig.instagramHandle}
-          </a>
-          <p className="mt-2 text-sm text-muted-foreground">{storeConfig.whatsappDisplay}</p>
+          {cfg.instagramUrl && (
+            <a
+              href={cfg.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary"
+            >
+              <Instagram className="size-4" aria-hidden="true" />
+              {cfg.instagramHandle}
+            </a>
+          )}
+          {cfg.whatsappDisplay && (
+            <p className="mt-2 text-sm text-muted-foreground">{cfg.whatsappDisplay}</p>
+          )}
         </div>
       </div>
       <div className="border-t border-border">
         <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-muted-foreground">
-          © {storeConfig.name}. Valores por evento, sujeitos à confirmação de data.
+          © {cfg.name}. Valores por evento, sujeitos à confirmação de data.
         </p>
       </div>
     </footer>

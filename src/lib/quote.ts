@@ -1,5 +1,5 @@
+import { STORE_CONFIG } from "@/config/store.config";
 import type { Product } from "@/data/catalog";
-
 export type Modality = "pickup" | "delivery";
 
 export const availabilityModalityLabels: Record<Modality, string> = {
@@ -57,8 +57,14 @@ export function estimateTotal(lines: QuoteLine[]): number {
   return cents / 100;
 }
 
-export function whatsappUrl(number: string, message: string): string {
-  return `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(message)}`;
+export function whatsappUrl(number?: string, message = ""): string {
+  const fallback =
+    (STORE_CONFIG as { whatsapp?: string; whatsappNumber?: string }).whatsapp ||
+    (STORE_CONFIG as { whatsappNumber?: string }).whatsappNumber ||
+    "";
+  const digits = String(number || fallback).replace(/\D/g, "");
+  const base = digits ? `https://wa.me/${digits}` : "https://wa.me/";
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 
 export function buildAvailabilityMessage(input: {

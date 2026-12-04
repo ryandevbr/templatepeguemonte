@@ -77,7 +77,7 @@ function ProductDetail({ product }: { product: Product }) {
 
   return (
     <div className="grid md:grid-cols-2 md:items-start">
-      <div className="aspect-[4/5] bg-muted md:sticky md:top-0">
+      <div className="aspect-4/5 bg-muted md:sticky md:top-0">
         <img
           src={product.image_url}
           alt={product.name}
@@ -224,7 +224,7 @@ function DateCheckForm({ product, size }: { product: Product; size: string | nul
       returnDate,
       modality,
     });
-    window.open(whatsappUrl(storeConfig.whatsappNumber, message), "_blank", "noopener,noreferrer");
+    window.open(whatsappUrl(storeConfig.whatsapp || storeConfig.whatsappNumber, message), "_blank", "noopener,noreferrer");
   };
 
   return (

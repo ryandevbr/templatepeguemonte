@@ -57,7 +57,7 @@ export function QuoteDrawer() {
       modality,
       neighborhood,
     });
-    window.open(whatsappUrl(storeConfig.whatsappNumber, message), "_blank", "noopener,noreferrer");
+    window.open(whatsappUrl(storeConfig.whatsapp || storeConfig.whatsappNumber, message), "_blank", "noopener,noreferrer");
   };
 
   return (
