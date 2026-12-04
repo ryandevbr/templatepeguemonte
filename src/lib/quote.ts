@@ -51,7 +51,7 @@ export interface QuoteLine {
 
 export function estimateTotal(lines: QuoteLine[]): number {
   const cents = lines.reduce(
-    (sum, line) => sum + Math.round(getUnitPrice(line.product) * 100) * line.qty,
+    (sum, line) => sum + Math.fround(getUnitPrice(line.product) * 100) * line.qty,
     0,
   );
   return cents / 100;
