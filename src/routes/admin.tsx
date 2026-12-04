@@ -172,8 +172,8 @@ function AdminPage() {
       if (bannerRes.ok) {
         const bRows: AdminBanner[] = await bannerRes.json();
         const list = Array.isArray(bRows) ? bRows : [];
-        setBanner(list.find((b) => b.title !== "about_image") ?? null);
-        setAboutBanner(list.find((b) => b.title === "about_image") ?? null);
+        setBanner(list.find((b) => !(b.image_url || "").includes("#about_image")) ?? null);
+        setAboutBanner(list.find((b) => (b.image_url || "").includes("#about_image")) ?? null);
       }
     } finally {
       setLoadingData(false);
@@ -255,6 +255,8 @@ function AdminPage() {
     const uploadedUrl = await uploadImageToStorage(file, "about");
     if (!uploadedUrl) return;
 
+    const taggedUrl = `${uploadedUrl}#about_image`;
+
     const headers = {
       apikey: SUPABASE_ANON_KEY,
       Authorization: `Bearer ${token}`,
@@ -266,15 +268,14 @@ function AdminPage() {
       ? await fetch(`${SUPABASE_URL}/rest/v1/hero_banners?id=eq.${aboutBanner.id}`, {
           method: "PATCH",
           headers,
-          body: JSON.stringify({ image_url: uploadedUrl, active: true }),
+          body: JSON.stringify({ image_url: taggedUrl, active: true }),
         })
       : await fetch(`${SUPABASE_URL}/rest/v1/hero_banners`, {
           method: "POST",
           headers,
           body: JSON.stringify({
             store_slug: STORE_SLUG,
-            title: "about_image",
-            image_url: uploadedUrl,
+            image_url: taggedUrl,
             active: true,
           }),
         });
@@ -283,6 +284,8 @@ function AdminPage() {
       toast.success("Foto da seção Sobre atualizada!");
       await loadStoreData(token);
     } else {
+      const errText = await res.text();
+      console.error("Erro hero_banners:", errText);
       toast.error("Não foi possível salvar a foto no banco.");
     }
   }

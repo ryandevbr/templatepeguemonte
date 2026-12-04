@@ -134,7 +134,7 @@ export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
   }
 
   try {
-    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=display_order.asc,created_at.asc`;
+    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=created_at.asc`;
     const response = await fetch(endpoint, {
       headers: {
         apikey: supabaseKey,
@@ -145,7 +145,6 @@ export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
     if (!response.ok) return null;
 
     const rows = (await response.json()) as Array<{
-      title?: string;
       image_url?: string;
       image?: string;
       url?: string;
@@ -154,7 +153,10 @@ export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
 
     if (!Array.isArray(rows) || rows.length === 0) return null;
 
-    const heroRows = rows.filter((b) => b.title !== "about_image");
+    const heroRows = rows.filter((b) => {
+      const src = b.image_url || b.image || b.url || "";
+      return !src.includes("#about_image");
+    });
     const activeBanner = heroRows.find((b) => b.active !== false) ?? heroRows[0];
     return activeBanner?.image_url || activeBanner?.image || activeBanner?.url || null;
   } catch {
@@ -177,7 +179,7 @@ export async function fetchAboutImageFromSupabase(): Promise<string | null> {
   }
 
   try {
-    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&title=eq.about_image&select=*&limit=1`;
+    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=created_at.asc`;
     const response = await fetch(endpoint, {
       headers: {
         apikey: supabaseKey,
@@ -194,7 +196,11 @@ export async function fetchAboutImageFromSupabase(): Promise<string | null> {
     }>;
 
     if (!Array.isArray(rows) || rows.length === 0) return null;
-    return rows[0]?.image_url || rows[0]?.image || rows[0]?.url || null;
+    const aboutRow = rows.find((b) => {
+      const src = b.image_url || b.image || b.url || "";
+      return src.includes("#about_image");
+    });
+    return aboutRow?.image_url || aboutRow?.image || aboutRow?.url || null;
   } catch {
     return null;
   }
