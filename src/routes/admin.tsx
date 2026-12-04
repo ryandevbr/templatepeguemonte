@@ -250,43 +250,45 @@ function AdminPage() {
     }
   }
 
+  const defaultAboutUrl =
+    SUPABASE_URL && STORE_SLUG
+      ? `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${encodeURIComponent(STORE_SLUG)}/about/cover.jpg`
+      : "";
+  const [aboutPreviewUrl, setAboutPreviewUrl] = useState<string>(defaultAboutUrl);
+  const [aboutPreviewError, setAboutPreviewError] = useState(false);
+
   async function handleAboutImageUpload(file: File) {
     if (!token) return;
-    const uploadedUrl = await uploadImageToStorage(file, "about");
-    if (!uploadedUrl) return;
-
-    const taggedUrl = `${uploadedUrl}#about_image`;
-
-    const headers = {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-    };
-
-    const res = aboutBanner
-      ? await fetch(`${SUPABASE_URL}/rest/v1/hero_banners?id=eq.${aboutBanner.id}`, {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify({ image_url: taggedUrl, active: true }),
-        })
-      : await fetch(`${SUPABASE_URL}/rest/v1/hero_banners`, {
+    setUploading(true);
+    try {
+      const filePath = `${STORE_SLUG}/about/cover.jpg`;
+      const uploadRes = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${filePath}`,
+        {
           method: "POST",
-          headers,
-          body: JSON.stringify({
-            store_slug: STORE_SLUG,
-            image_url: taggedUrl,
-            active: true,
-          }),
-        });
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${token}`,
+            "Content-Type": file.type || "image/jpeg",
+            "x-upsert": "true",
+          },
+          body: file,
+        },
+      );
 
-    if (res.ok) {
+      if (!uploadRes.ok) {
+        toast.error("Erro ao enviar foto para o Storage.");
+        return;
+      }
+
+      const freshUrl = `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${filePath}?v=${Date.now()}`;
+      setAboutPreviewError(false);
+      setAboutPreviewUrl(freshUrl);
       toast.success("Foto da seção Sobre atualizada!");
-      await loadStoreData(token);
-    } else {
-      const errText = await res.text();
-      console.error("Erro hero_banners:", errText);
-      toast.error("Não foi possível salvar a foto no banco.");
+    } catch {
+      toast.error("Erro de conexão ao enviar a foto.");
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -538,11 +540,12 @@ function AdminPage() {
             </label>
           </div>
 
-          {aboutBanner?.image_url && (
+          {aboutPreviewUrl && !aboutPreviewError && (
             <div className="mt-4 overflow-hidden rounded-xl border border-border">
               <img
-                src={aboutBanner.image_url}
+                src={aboutPreviewUrl}
                 alt="Foto atual da seção Sobre"
+                onError={() => setAboutPreviewError(true)}
                 className="h-56 w-44 object-cover"
               />
             </div>

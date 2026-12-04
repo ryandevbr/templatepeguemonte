@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Clock, Instagram, MapPin, MessageCircle } from "lucide-react";
 
 import sobreImage from "@/assets/kit-boho-terracota.jpg";
-import { storeConfig } from "@/config/store.config";
+import { ACTIVE_STORE_SLUG, STORE_CONFIG, storeConfig } from "@/config/store.config";
 import { whatsappUrl } from "@/lib/quote";
-import { fetchAboutImageFromSupabase } from "@/lib/supabase";
+
 import { BrandMark } from "./BrandMark";
 
 interface FlexibleStoreConfig {
@@ -91,16 +91,35 @@ export function About() {
           "Somos um ateliê de locação apaixonado por festas feitas em casa, com carinho e sem complicação.",
         ];
 
+  const supabaseUrl = (
+    import.meta.env["VITE_SUPABASE_URL"] ||
+    STORE_CONFIG.supabaseUrl ||
+    ""
+  ).replace(/\/+$/, "");
+  const slug = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
+
+  const storageAboutUrl =
+    supabaseUrl && slug
+      ? `${supabaseUrl}/storage/v1/object/public/store-assets/${encodeURIComponent(slug)}/about/cover.jpg`
+      : "";
+
+  const [aboutSrc, setAboutSrc] = useState<string>(storageAboutUrl || sobreImage);
+
   return (
     <section id="sobre" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-16 md:py-20">
       <div className="grid items-center gap-8 md:grid-cols-2 md:gap-14">
         <img
-          src={sobreImage}
-          alt="Decoração boho em tons terracota montada pelo ateliê"
+          src={aboutSrc}
+          alt={`Foto da loja ${cfg.name || ""}`}
           loading="lazy"
           width={832}
           height={1040}
-          className="aspect-4/5 w-full max-w-md rounded-3xl object-cover md:justify-self-end"
+          onError={() => {
+            if (aboutSrc !== sobreImage) {
+              setAboutSrc(sobreImage);
+            }
+          }}
+          className="aspect-[4/5] w-full max-w-md rounded-3xl object-cover md:justify-self-end"
         />
         <div>
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">Sobre</p>
