@@ -78,7 +78,7 @@ export const STORE_CONFIG = {
       "Com o Pegue e Monte, você leva a decoração no próprio carro, monta do seu jeito e economiza — sem abrir mão de uma mesa linda nas fotos.",
     ],
   },
-} as const;
+}
 
 export const storeConfig = STORE_CONFIG;
 
