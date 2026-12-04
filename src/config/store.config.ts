@@ -25,14 +25,16 @@ export const STORE_CONFIG = {
   whatsappDisplay: "(31) 99751-5007",
 
   /** Paleta de cores dinâmica injetada pelo Vitrine Studio */
-  primaryColor: "#C87D55",
   theme: {
-    primary: "#C87D55",
-    secondary: "#F3E8E2",
-    background: "#FBF9F6",
-    surface: "#FFFFFF",
-    foreground: "#1F1A17",
-  },
+  primary: "#C87D55",
+  secondary: "#F3E8E2",
+  background: "#FBF9F6",
+  surface: "#FFFFFF",
+  foreground: "#1F1A17",
+},
+get primaryColor() {
+  return this.theme.primary;
+},
 
   address: "Rua Exemplo, 123 — Seu Bairro, Sua Cidade/MG",
   mapsUrl: "https://www.google.com/maps/search/?api=1&query=Rua+Exemplo+123",

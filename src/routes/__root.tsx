@@ -17,11 +17,17 @@ import { readableForeground } from "@/lib/quote";
 
 const SITE_TITLE = `${storeConfig.name} — Locação e Pegue e Monte para festas`;
 
+const primaryColor = storeConfig.theme?.primary || storeConfig.primaryColor || "#C87D55";
+
 // A cor principal vem da configuração da loja; o texto sobre ela é escolhido por contraste.
 const brandStyle = {
-  "--primary": storeConfig.primaryColor,
-  "--primary-foreground": readableForeground(storeConfig.primaryColor),
-  "--ring": storeConfig.primaryColor,
+  "--primary": primaryColor,
+  "--primary-foreground": readableForeground(primaryColor),
+  "--ring": primaryColor,
+  ...(storeConfig.theme?.secondary ? { "--secondary": storeConfig.theme.secondary } : {}),
+  ...(storeConfig.theme?.background ? { "--background": storeConfig.theme.background } : {}),
+  ...(storeConfig.theme?.surface ? { "--card": storeConfig.theme.surface } : {}),
+  ...(storeConfig.theme?.foreground ? { "--foreground": storeConfig.theme.foreground } : {}),
 } as CSSProperties;
 
 function NotFoundComponent() {

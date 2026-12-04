@@ -109,7 +109,7 @@ export function buildQuoteMessage(input: {
   out.push("", "*Itens:*");
   for (const line of input.lines) {
     const variation = line.size ? ` (${line.size})` : "";
-    const subtotal = (Math.round(getUnitPrice(line.product) * 100) * line.qty) / 100;
+    const subtotal = (Math.fround(getUnitPrice(line.product) * 100) * line.qty) / 100;
     out.push(`• ${line.qty}x ${line.product.name}${variation} — ${formatBRL(subtotal)}`);
   }
   out.push(
@@ -128,8 +128,8 @@ export function readableForeground(hex: string, dark = "#2B1D14", light = "#FFFF
   return contrast(bg, luminance(dark)) >= contrast(bg, luminance(light)) ? dark : light;
 }
 
-function luminance(hex: string): number {
-  const clean = hex.replace("#", "");
+function luminance(hex?: string): number {
+  const clean = (hex || "#C87D55").replace("#", "").trim();
   const full =
     clean.length === 3
       ? clean
