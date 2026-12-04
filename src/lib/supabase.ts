@@ -118,3 +118,44 @@ export async function fetchStoreProductsFromSupabase(): Promise<Product[] | null
     return null;
   }
 }
+
+export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
+  const supabaseUrl = (
+    import.meta.env["VITE_SUPABASE_URL"] ||
+    STORE_CONFIG.supabaseUrl ||
+    ""
+  ).replace(/\/+$/, "");
+  const supabaseKey =
+    import.meta.env["VITE_SUPABASE_ANON_KEY"] || STORE_CONFIG.supabaseAnonKey || "";
+  const slug = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
+
+  if (!supabaseUrl || !supabaseKey || !slug) {
+    return null;
+  }
+
+  try {
+    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=display_order.asc,created_at.asc&limit=1`;
+    const response = await fetch(endpoint, {
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+      },
+    });
+
+    if (!response.ok) return null;
+
+    const rows = (await response.json()) as Array<{
+      image_url?: string;
+      image?: string;
+      url?: string;
+      active?: boolean;
+    }>;
+
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    const activeBanner = rows.find((b) => b.active !== false) ?? rows[0];
+    return activeBanner?.image_url || activeBanner?.image || activeBanner?.url || null;
+  } catch {
+    return null;
+  }
+}

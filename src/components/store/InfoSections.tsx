@@ -216,9 +216,15 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-border">
-        <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-muted-foreground">
-          © {cfg.name}. Valores por evento, sujeitos à confirmação de data.
-        </p>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-xs text-muted-foreground">
+          <p>© {cfg.name}. Valores por evento, sujeitos à confirmação de data.</p>
+          <a
+            href="/admin"
+            className="opacity-60 transition-opacity hover:text-foreground hover:opacity-100"
+          >
+            Admin
+          </a>
+        </div>
       </div>
     </footer>
   );

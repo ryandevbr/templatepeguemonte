@@ -1,12 +1,15 @@
+import { useEffect, useState } from "react";
 import heroImage from "@/assets/hero-festa.jpg";
 import { storeConfig } from "@/config/store.config";
 import { whatsappUrl } from "@/lib/quote";
+import { fetchHeroBannerFromSupabase } from "@/lib/supabase";
 
 interface HeroStoreConfig {
   whatsapp?: string;
   whatsappNumber?: string;
   tagline?: string;
   shortDescription?: string;
+  bannerUrl?: string;
   hero?: {
     badge?: string;
     title?: string;
@@ -14,6 +17,8 @@ interface HeroStoreConfig {
     primaryCta?: string;
     whatsappCta?: string;
     whatsappMessage?: string;
+    bannerUrl?: string;
+    imageUrl?: string;
   };
 }
 
@@ -28,6 +33,21 @@ export function Hero() {
   const cfg = storeConfig as unknown as HeroStoreConfig;
   const hero = cfg.hero ?? {};
 
+  const configuredBanner = hero.bannerUrl || hero.imageUrl || cfg.bannerUrl || "";
+  const [bannerSrc, setBannerSrc] = useState<string>(configuredBanner || heroImage);
+
+  useEffect(() => {
+    let active = true;
+    void fetchHeroBannerFromSupabase().then((remoteBanner) => {
+      if (active && remoteBanner) {
+        setBannerSrc(remoteBanner);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const badgeText = hero.badge || "✨ Locação & Pegue e Monte";
   const titleText = hero.title || "Decore sua festa com praticidade, charme e economia";
   const rawSubtitle =
@@ -36,7 +56,6 @@ export function Hero() {
     cfg.shortDescription ||
     "Kits completos e peças avulsas, higienizados e prontos para usar. Você retira, monta em minutos e devolve depois da festa.";
 
-  // Evita exibir subtítulo idêntico ao título quando o painel injeta a mesma frase nos dois
   const subtitleText =
     rawSubtitle.trim().toLowerCase() === titleText.trim().toLowerCase()
       ? cfg.tagline && cfg.tagline.trim().toLowerCase() !== titleText.trim().toLowerCase()
@@ -54,11 +73,16 @@ export function Hero() {
   return (
     <section id="inicio" className="relative isolate scroll-mt-16 overflow-hidden">
       <img
-        src={heroImage}
+        src={bannerSrc}
         alt=""
         fetchPriority="high"
         width={1600}
         height={1024}
+        onError={() => {
+          if (bannerSrc !== heroImage) {
+            setBannerSrc(heroImage);
+          }
+        }}
         className="absolute inset-0 -z-20 size-full object-cover object-[78%_center]"
       />
       <div className="absolute inset-0 -z-10 bg-linear-to-b from-background/95 via-background/75 to-background/20 md:bg-linear-to-r md:from-background md:via-background/85 md:to-transparent" />
