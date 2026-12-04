@@ -41,9 +41,12 @@ interface AdminProduct {
 interface AdminBanner {
   id: string;
   store_slug: string;
+  title?: string;
   image_url: string;
   active: boolean;
 }
+
+const [aboutBanner, setAboutBanner] = useState<AdminBanner | null>(null);
 
 const SUPABASE_URL = (
   import.meta.env["VITE_SUPABASE_URL"] ||
@@ -145,13 +148,13 @@ function AdminPage() {
         Authorization: `Bearer ${accessToken}`,
       };
 
-      const [prodRes, bannerRes] = await Promise.all([
+    const [prodRes, bannerRes] = await Promise.all([
         fetch(
           `${SUPABASE_URL}/rest/v1/products?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*&order=created_at.asc`,
           { headers },
         ),
         fetch(
-          `${SUPABASE_URL}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*&limit=1`,
+          `${SUPABASE_URL}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*`,
           { headers },
         ),
       ]);
@@ -168,8 +171,10 @@ function AdminPage() {
       }
 
       if (bannerRes.ok) {
-        const bRows = await bannerRes.json();
-        setBanner(Array.isArray(bRows) && bRows.length > 0 ? bRows[0] : null);
+        const bRows: AdminBanner[] = await bannerRes.json();
+        const list = Array.isArray(bRows) ? bRows : [];
+        setBanner(list.find((b) => b.title !== "about_image") ?? null);
+        setAboutBanner(list.find((b) => b.title === "about_image") ?? null);
       }
     } finally {
       setLoadingData(false);
@@ -243,6 +248,43 @@ function AdminPage() {
       await loadStoreData(token);
     } else {
       toast.error("Não foi possível salvar o banner no banco.");
+    }
+  }
+
+  async function handleAboutImageUpload(file: File) {
+    if (!token) return;
+    const uploadedUrl = await uploadImageToStorage(file, "about");
+    if (!uploadedUrl) return;
+
+    const headers = {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    };
+
+    const res = aboutBanner
+      ? await fetch(`${SUPABASE_URL}/rest/v1/hero_banners?id=eq.${aboutBanner.id}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ image_url: uploadedUrl, active: true }),
+        })
+      : await fetch(`${SUPABASE_URL}/rest/v1/hero_banners`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            store_slug: STORE_SLUG,
+            title: "about_image",
+            image_url: uploadedUrl,
+            active: true,
+          }),
+        });
+
+    if (res.ok) {
+      toast.success("Foto da seção Sobre atualizada!");
+      await loadStoreData(token);
+    } else {
+      toast.error("Não foi possível salvar a foto no banco.");
     }
   }
 
@@ -461,6 +503,45 @@ function AdminPage() {
                 src={banner.image_url}
                 alt="Banner atual"
                 className="h-44 w-full object-cover object-[78%_center]"
+              />
+            </div>
+          )}
+        </section>
+
+        {/* Foto da Seção Sobre */}
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                <ImageIcon className="size-5 text-primary" />
+                Foto da Seção &ldquo;Sobre&rdquo;
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Imagem vertical exibida ao lado de &ldquo;Nossa história&rdquo; (proporção 4:5, ex.: 832x1040px).
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+              <Upload className="size-4" />
+              {uploading ? "Enviando..." : "Trocar Foto"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                disabled={uploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleAboutImageUpload(file);
+                }}
+              />
+            </label>
+          </div>
+
+          {aboutBanner?.image_url && (
+            <div className="mt-4 overflow-hidden rounded-xl border border-border">
+              <img
+                src={aboutBanner.image_url}
+                alt="Foto atual da seção Sobre"
+                className="h-56 w-44 object-cover"
               />
             </div>
           )}

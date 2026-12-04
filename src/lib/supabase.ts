@@ -134,7 +134,50 @@ export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
   }
 
   try {
-    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=display_order.asc,created_at.asc&limit=1`;
+    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=display_order.asc,created_at.asc`;
+    const response = await fetch(endpoint, {
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+      },
+    });
+
+    if (!response.ok) return null;
+
+    const rows = (await response.json()) as Array<{
+      title?: string;
+      image_url?: string;
+      image?: string;
+      url?: string;
+      active?: boolean;
+    }>;
+
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    const heroRows = rows.filter((b) => b.title !== "about_image");
+    const activeBanner = heroRows.find((b) => b.active !== false) ?? heroRows[0];
+    return activeBanner?.image_url || activeBanner?.image || activeBanner?.url || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAboutImageFromSupabase(): Promise<string | null> {
+  const supabaseUrl = (
+    import.meta.env["VITE_SUPABASE_URL"] ||
+    STORE_CONFIG.supabaseUrl ||
+    ""
+  ).replace(/\/+$/, "");
+  const supabaseKey =
+    import.meta.env["VITE_SUPABASE_ANON_KEY"] || STORE_CONFIG.supabaseAnonKey || "";
+  const slug = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
+
+  if (!supabaseUrl || !supabaseKey || !slug) {
+    return null;
+  }
+
+  try {
+    const endpoint = `${supabaseUrl}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(slug)}&title=eq.about_image&select=*&limit=1`;
     const response = await fetch(endpoint, {
       headers: {
         apikey: supabaseKey,
@@ -148,13 +191,10 @@ export async function fetchHeroBannerFromSupabase(): Promise<string | null> {
       image_url?: string;
       image?: string;
       url?: string;
-      active?: boolean;
     }>;
 
     if (!Array.isArray(rows) || rows.length === 0) return null;
-
-    const activeBanner = rows.find((b) => b.active !== false) ?? rows[0];
-    return activeBanner?.image_url || activeBanner?.image || activeBanner?.url || null;
+    return rows[0]?.image_url || rows[0]?.image || rows[0]?.url || null;
   } catch {
     return null;
   }

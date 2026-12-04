@@ -1,9 +1,10 @@
+import { useEffect, useState } from "react";
 import { Clock, Instagram, MapPin, MessageCircle } from "lucide-react";
 
 import sobreImage from "@/assets/kit-boho-terracota.jpg";
 import { storeConfig } from "@/config/store.config";
 import { whatsappUrl } from "@/lib/quote";
-
+import { fetchAboutImageFromSupabase } from "@/lib/supabase";
 import { BrandMark } from "./BrandMark";
 
 interface FlexibleStoreConfig {
