@@ -1,23 +1,40 @@
+import { useState } from "react";
 import { storeConfig } from "@/config/store.config";
 import { cn } from "@/lib/utils";
 
-/** Logo da loja: usa a imagem da configuração ou o símbolo padrão. */
+interface BrandLogoConfig {
+  name?: string;
+  logo?: string;
+  logoUrl?: string;
+  logoRounded?: boolean;
+  circularLogo?: boolean;
+}
+
+/** Logo da loja: usa a imagem da configuração (/logo.png do Vitrine Studio) ou o símbolo padrão. */
 export function BrandMark({ className }: { className?: string }) {
-  if (storeConfig.logoUrl) {
+  const cfg = storeConfig as unknown as BrandLogoConfig;
+  const resolvedSrc = cfg.logo || cfg.logoUrl || "/logo.png";
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const isRounded = cfg.circularLogo ?? cfg.logoRounded ?? true;
+
+  if (resolvedSrc && !imgFailed) {
     return (
       <img
-        src={storeConfig.logoUrl}
-        alt=""
+        src={resolvedSrc}
+        alt={cfg.name || ""}
         width={40}
         height={40}
+        onError={() => setImgFailed(true)}
         className={cn(
-          "size-10 shrink-0 bg-background object-contain",
-          storeConfig.logoRounded ? "rounded-full p-1" : "rounded-md",
+          "size-10 shrink-0 bg-background object-cover",
+          isRounded ? "rounded-full" : "rounded-md p-0.5",
           className,
         )}
       />
     );
   }
+
   return (
     <span
       aria-hidden="true"

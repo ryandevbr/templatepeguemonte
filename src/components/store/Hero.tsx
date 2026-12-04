@@ -2,15 +2,55 @@ import heroImage from "@/assets/hero-festa.jpg";
 import { storeConfig } from "@/config/store.config";
 import { whatsappUrl } from "@/lib/quote";
 
+interface HeroStoreConfig {
+  whatsapp?: string;
+  whatsappNumber?: string;
+  tagline?: string;
+  shortDescription?: string;
+  hero?: {
+    badge?: string;
+    title?: string;
+    subtitle?: string;
+    primaryCta?: string;
+    whatsappCta?: string;
+    whatsappMessage?: string;
+  };
+}
+
 const trustItems = [
-  {title: "Cabe no carro", text: "Peças desmontáveis fáceis de transportar" },
-  {title: "Higienizadas e impecáveis", text: "Prontas para uso na sua festa" },
-  {title: "Montagem em minutos", text: "Praticidade total sem complicação" },
-  {title: "Reserva rápida", text: "Confirmação direta pelo WhatsApp" },
+  { title: "Cabe no carro", text: "Peças desmontáveis fáceis de transportar" },
+  { title: "Higienizadas e impecáveis", text: "Prontas para uso na sua festa" },
+  { title: "Montagem em minutos", text: "Praticidade total sem complicação" },
+  { title: "Reserva rápida", text: "Confirmação direta pelo WhatsApp" },
 ];
 
 export function Hero() {
-  const { hero } = storeConfig;
+  const cfg = storeConfig as unknown as HeroStoreConfig;
+  const hero = cfg.hero ?? {};
+
+  const badgeText = hero.badge || "✨ Locação & Pegue e Monte";
+  const titleText = hero.title || "Decore sua festa com praticidade, charme e economia";
+  const rawSubtitle =
+    hero.subtitle ||
+    cfg.tagline ||
+    cfg.shortDescription ||
+    "Kits completos e peças avulsas, higienizados e prontos para usar. Você retira, monta em minutos e devolve depois da festa.";
+
+  // Evita exibir subtítulo idêntico ao título quando o painel injeta a mesma frase nos dois
+  const subtitleText =
+    rawSubtitle.trim().toLowerCase() === titleText.trim().toLowerCase()
+      ? cfg.tagline && cfg.tagline.trim().toLowerCase() !== titleText.trim().toLowerCase()
+        ? cfg.tagline
+        : "Kits completos e peças avulsas, higienizados e prontos para usar. Você retira, monta em minutos e devolve depois da festa."
+      : rawSubtitle;
+
+  const primaryCtaLabel = hero.primaryCta || "Ver kits disponíveis";
+  const whatsappCtaLabel = hero.whatsappCta || "Consultar data no WhatsApp";
+  const whatsappMessage =
+    hero.whatsappMessage ||
+    "Olá! Gostaria de consultar a disponibilidade de uma data para locação.";
+  const phone = cfg.whatsapp || cfg.whatsappNumber || "";
+
   return (
     <section id="inicio" className="relative isolate scroll-mt-16 overflow-hidden">
       <img
@@ -26,28 +66,28 @@ export function Hero() {
       <div className="mx-auto max-w-6xl px-4 pb-44 pt-14 md:py-28 lg:py-36">
         <div className="max-w-xl">
           <span className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold tracking-wide text-foreground shadow-soft">
-            {hero.badge}
+            {badgeText}
           </span>
           <h1 className="mt-5 text-4xl font-semibold leading-[1.08] text-balance text-foreground sm:text-5xl lg:text-6xl">
-            {hero.title}
+            {titleText}
           </h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-foreground/80 sm:text-lg">
-            {hero.subtitle}
+            {subtitleText}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a
               href="#catalogo"
               className="inline-flex h-12 items-center justify-center rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground shadow-soft transition-transform hover:-translate-y-0.5"
             >
-              {hero.primaryCta}
+              {primaryCtaLabel}
             </a>
             <a
-              href={whatsappUrl(storeConfig.whatsappNumber, hero.whatsappMessage)}
+              href={whatsappUrl(phone, whatsappMessage)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-12 items-center justify-center rounded-full border border-whatsapp bg-card px-7 text-base font-semibold text-whatsapp transition-colors hover:bg-whatsapp hover:text-whatsapp-foreground"
             >
-              {hero.whatsappCta}
+              {whatsappCtaLabel}
             </a>
           </div>
         </div>

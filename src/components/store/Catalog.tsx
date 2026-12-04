@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,9 +11,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { categoryFilters, products, sortOptions, type Product } from "@/data/catalog";
+import {
+  categoryFilters,
+  products as defaultProducts,
+  sortOptions,
+  type Product,
+} from "@/data/catalog";
 import { filterAndSortProducts, withParam, type CatalogSearch } from "@/lib/catalog-search";
 import { formatBRL, getListPrice, getUnitPrice } from "@/lib/quote";
+import { fetchStoreProductsFromSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 import { CATALOG_SEARCH_INPUT_ID } from "./SiteHeader";
@@ -27,6 +33,19 @@ export function Catalog() {
   const category = search.categoria ?? "todos";
   const sort = search.ordem ?? "destaques";
   const [query, setQuery] = useState(search.q ?? "");
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(defaultProducts);
+
+  useEffect(() => {
+    let active = true;
+    void fetchStoreProductsFromSupabase().then((remote) => {
+      if (active && remote && remote.length > 0) {
+        setCatalogProducts(remote);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const setParam = (key: keyof CatalogSearch, value: string | null) => {
     void navigate({
@@ -37,7 +56,7 @@ export function Catalog() {
     });
   };
 
-  const visible = filterAndSortProducts(products, { category, query, sort });
+  const visible = filterAndSortProducts(catalogProducts, { category, query, sort });
 
   return (
     <section id="catalogo" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 md:py-20">
@@ -163,7 +182,7 @@ function ProductCard({ product }: { product: Product }) {
         type="button"
         onClick={() => openDetail(product)}
         aria-label={`Ver detalhes de ${product.name}`}
-        className="relative block aspect-[4/5] w-full cursor-pointer overflow-hidden bg-muted"
+        className="relative block aspect-4/5 w-full cursor-pointer overflow-hidden bg-muted"
       >
         <img
           src={product.image_url}
