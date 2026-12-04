@@ -5,6 +5,10 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  resolve: {
+    dedupe: ["react", "react-dom"],
+    tsconfigPaths: true,
+  },
   plugins: [
     tanstackStart({
       server: { entry: "server" },
@@ -13,7 +17,4 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  resolve: {
-    tsconfigPaths: true,
-  },
 });
