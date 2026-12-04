@@ -129,17 +129,13 @@ export function readableForeground(hex: string, dark = "#2B1D14", light = "#FFFF
 }
 
 function luminance(hex?: string): number {
-  const clean = (hex || "#C87D55").replace("#", "").trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : clean;
-  const channel = (start: number) => {
-    const v = parseInt(full.slice(start, start + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+  const clean = String(hex || "#C87D55").replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const num = Number.parseInt(full, 16);
+  if (Number.isNaN(num)) return 0.5;
+  const channels = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
 }
