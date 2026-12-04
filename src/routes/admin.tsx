@@ -46,8 +46,6 @@ interface AdminBanner {
   active: boolean;
 }
 
-const [aboutBanner, setAboutBanner] = useState<AdminBanner | null>(null);
-
 const SUPABASE_URL = (
   import.meta.env["VITE_SUPABASE_URL"] ||
   STORE_CONFIG.supabaseUrl ||
@@ -77,6 +75,7 @@ function AdminPage() {
 
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [banner, setBanner] = useState<AdminBanner | null>(null);
+  const [aboutBanner, setAboutBanner] = useState<AdminBanner | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [uploading, setUploading] = useState(false);
 
