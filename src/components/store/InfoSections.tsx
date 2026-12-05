@@ -119,7 +119,7 @@ export function About() {
               setAboutSrc(sobreImage);
             }
           }}
-          className="aspect-[4/5] w-full max-w-md rounded-3xl object-cover md:justify-self-end"
+          className="aspect-4/5 w-full max-w-md rounded-3xl object-cover md:justify-self-end"
         />
         <div>
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">Sobre</p>
