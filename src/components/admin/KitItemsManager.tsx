@@ -2,11 +2,10 @@ import {
   ArrowDown,
   ArrowUp,
   Layers,
-  Minus,
   Package,
-  Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -17,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { KitItem } from "@/data/catalog";
+import { parseDescriptionToKitItems } from "@/lib/kit-items";
 
 export interface ReusablePiece {
   id: string;
@@ -32,6 +32,7 @@ interface KitItemsManagerProps {
   reusablePieces: ReusablePiece[];
   onUploadImage: (file: File) => Promise<string | null>;
   uploading: boolean;
+  description?: string;
 }
 
 function createItemId(): string {
@@ -47,17 +48,8 @@ export function KitItemsManager({
   reusablePieces,
   onUploadImage,
   uploading,
+  description = "",
 }: KitItemsManagerProps) {
-  // Campos do formulário rápido de peça
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [pieceId, setPieceId] = useState<string | undefined>(undefined);
-  const [pieceName, setPieceName] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [pieceImage, setPieceImage] = useState("");
-  const [dimensions, setDimensions] = useState("");
-  const [notes, setNotes] = useState("");
-
-  // Busca de peças reutilizáveis
   const [reuseQuery, setReuseQuery] = useState("");
   const [showReuseList, setShowReuseList] = useState(false);
 
@@ -79,53 +71,57 @@ export function KitItemsManager({
       .slice(0, 8);
   }, [reusablePieces, reuseQuery]);
 
-  function resetDraft() {
-    setEditingItemId(null);
-    setPieceId(undefined);
-    setPieceName("");
-    setQuantity("1");
-    setPieceImage("");
-    setDimensions("");
-    setNotes("");
+  function handleAddEmptyRow() {
+    onChange([
+      ...items,
+      {
+        id: createItemId(),
+        name: "",
+        quantity: 1,
+      },
+    ]);
   }
 
-  function handleAddOrUpdateItem() {
-    const trimmedName = pieceName.trim();
-    if (!trimmedName) return;
-
-    const parsedQty = Number.parseInt(quantity, 10);
-    const safeQty = Number.isFinite(parsedQty) && parsedQty >= 1 ? parsedQty : 1;
-
-    const nextItem: KitItem = {
-      id: editingItemId || createItemId(),
-      ...(pieceId ? { pieceId } : {}),
-      name: trimmedName,
-      quantity: safeQty,
-      ...(pieceImage.trim() ? { image: pieceImage.trim() } : {}),
-      ...(dimensions.trim() ? { dimensions: dimensions.trim() } : {}),
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-    };
-
-    if (editingItemId) {
-      onChange(items.map((item) => (item.id === editingItemId ? nextItem : item)));
-    } else {
-      onChange([...items, nextItem]);
-    }
-    resetDraft();
+  function handleUpdateField(
+    id: string,
+    field: "name" | "quantity" | "image" | "dimensions" | "notes",
+    value: string | number,
+  ) {
+    onChange(
+      items.map((item) => {
+        if (item.id !== id) return item;
+        if (field === "quantity") {
+          const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
+          return { ...item, quantity: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1 };
+        }
+        const strVal = String(value);
+        if (field === "name") {
+          return { ...item, name: strVal };
+        }
+        const next: KitItem = { ...item };
+        if (strVal.trim()) {
+          next[field] = strVal;
+        } else {
+          delete next[field];
+        }
+        return next;
+      }),
+    );
   }
 
   function handleReusePiece(piece: ReusablePiece) {
     const existingIndex = items.findIndex(
       (item) =>
         (item.pieceId && item.pieceId === piece.id) ||
-        item.name.trim().toLowerCase() === piece.name.trim().toLowerCase(),
+        (item.name.trim() && item.name.trim().toLowerCase() === piece.name.trim().toLowerCase()),
     );
 
     if (existingIndex >= 0) {
-      const updated = items.map((item, idx) =>
-        idx === existingIndex ? { ...item, quantity: item.quantity + 1 } : item,
+      onChange(
+        items.map((item, idx) =>
+          idx === existingIndex ? { ...item, quantity: item.quantity + 1 } : item,
+        ),
       );
-      onChange(updated);
     } else {
       onChange([
         ...items,
@@ -145,29 +141,19 @@ export function KitItemsManager({
     setShowReuseList(false);
   }
 
-  function handleEditItem(item: KitItem) {
-    setEditingItemId(item.id);
-    setPieceId(item.pieceId);
-    setPieceName(item.name);
-    setQuantity(String(item.quantity));
-    setPieceImage(item.image || "");
-    setDimensions(item.dimensions || "");
-    setNotes(item.notes || "");
+  function handleImportFromDescription() {
+    const parsed = parseDescriptionToKitItems(description);
+    if (parsed.length === 0) return;
+    onChange(
+      parsed.map((item) => ({
+        ...item,
+        id: createItemId(),
+      })),
+    );
   }
 
   function handleRemoveItem(id: string) {
     onChange(items.filter((item) => item.id !== id));
-    if (editingItemId === id) {
-      resetDraft();
-    }
-  }
-
-  function handleChangeQty(id: string, delta: number) {
-    onChange(
-      items.map((item) =>
-        item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item,
-      ),
-    );
   }
 
   function handleMove(index: number, direction: -1 | 1) {
@@ -182,24 +168,49 @@ export function KitItemsManager({
 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-muted/25 p-4 sm:col-span-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Layers className="size-4 text-primary" />
             Itens inclusos no Kit ({items.length})
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Cadastre cada peça com foto, quantidade e medidas para exibir a lista detalhada na
-            vitrine.
+            Cada linha abaixo aparece como um card individual na vitrine, com foto, quantidade e
+            botão de detalhes (?).
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {items.length === 0 && description.trim().length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleImportFromDescription}
+              className="rounded-full text-xs"
+            >
+              <Sparkles className="mr-1.5 size-3.5 text-primary" />
+              Extrair da descrição
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={handleAddEmptyRow}
+            className="rounded-full"
+          >
+            <Plus className="mr-1 size-3.5" />
+            Adicionar item ao kit
+          </Button>
         </div>
       </div>
 
-      {/* 1. Reutilizar peças já cadastradas */}
+      {/* Reutilizar peça já cadastrada em outros kits ou na tabela rental_pieces */}
       {reusablePieces.length > 0 && (
         <div className="relative">
           <Label htmlFor="reuse-piece-search" className="text-xs font-medium">
-            Reutilizar peça já cadastrada (1 clique)
+            Reutilizar peça já cadastrada (puxa nome e foto em 1 clique)
           </Label>
           <div className="relative mt-1">
             <Search
@@ -211,14 +222,13 @@ export function KitItemsManager({
               value={reuseQuery}
               onFocus={() => setShowReuseList(true)}
               onBlur={() => {
-                // Pequeno atraso para permitir o clique no item antes de fechar
                 window.setTimeout(() => setShowReuseList(false), 180);
               }}
               onChange={(e) => {
                 setReuseQuery(e.target.value);
                 setShowReuseList(true);
               }}
-              placeholder="Buscar painel, cilindro, boleira já usada em outro kit..."
+              placeholder="Buscar Doceira, Painel, Tapete já usado em outro kit..."
               className="bg-background pl-9 pr-8 text-sm"
             />
             {reuseQuery && (
@@ -246,15 +256,15 @@ export function KitItemsManager({
                     className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-muted"
                   >
                     {piece.image ? (
-                      <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-white p-0.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-white p-0.5">
                         <img
                           src={piece.image}
                           alt={piece.name}
-                          className="size-full object-contain"
+                          className="h-full w-full object-contain"
                         />
                       </div>
                     ) : (
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/60 text-primary">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/60 text-primary">
                         <Package className="size-4" />
                       </div>
                     )}
@@ -275,225 +285,162 @@ export function KitItemsManager({
         </div>
       )}
 
-      {/* 2. Formulário rápido para adicionar / editar peça */}
-      <div className="grid gap-3 rounded-xl border border-border bg-card p-3.5 sm:grid-cols-12">
-        <div className="sm:col-span-6">
-          <Label htmlFor="piece-name" className="text-xs">
-            Nome da peça
-          </Label>
-          <Input
-            id="piece-name"
-            value={pieceName}
-            onChange={(e) => setPieceName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddOrUpdateItem();
-              }
-            }}
-            placeholder="Ex.: Painel redondo 1,5m"
-            className="mt-1 h-9 text-sm"
-          />
+      {/* Repetidor editável de itens */}
+      {items.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-6 text-center">
+          <p className="text-sm text-muted-foreground">
+            Nenhum item individual cadastrado ainda. Clique em{" "}
+            <strong className="font-semibold text-foreground">+ Adicionar item ao kit</strong> para
+            incluir peças com foto e quantidade.
+          </p>
         </div>
-
-        <div className="sm:col-span-2">
-          <Label htmlFor="piece-qty" className="text-xs">
-            Qtd.
-          </Label>
-          <Input
-            id="piece-qty"
-            type="number"
-            min={1}
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            className="mt-1 h-9 text-sm"
-          />
-        </div>
-
-        <div className="sm:col-span-4">
-          <Label htmlFor="piece-dimensions" className="text-xs">
-            Medidas (opcional)
-          </Label>
-          <Input
-            id="piece-dimensions"
-            value={dimensions}
-            onChange={(e) => setDimensions(e.target.value)}
-            placeholder="Ex.: 2,10m x 1,00m"
-            className="mt-1 h-9 text-sm"
-          />
-        </div>
-
-        <div className="sm:col-span-6">
-          <Label htmlFor="piece-image" className="text-xs">
-            Foto da peça (opcional — Upload ou URL)
-          </Label>
-          <div className="mt-1 flex items-center gap-2">
-            {pieceImage && (
-              <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-white p-0.5">
-                <img src={pieceImage} alt="" className="size-full object-contain" />
-              </div>
-            )}
-            <Input
-              id="piece-image"
-              value={pieceImage}
-              onChange={(e) => setPieceImage(e.target.value)}
-              placeholder="https://..."
-              className="h-9 flex-1 text-sm"
-            />
-            <label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs font-medium hover:bg-accent">
-              <Upload className="size-3.5" />
-              Upload
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploading}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const url = await onUploadImage(file);
-                  if (url) setPieceImage(url);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-        </div>
-
-        <div className="sm:col-span-6">
-          <Label htmlFor="piece-notes" className="text-xs">
-            Observação no ícone (?) (opcional)
-          </Label>
-          <Input
-            id="piece-notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Ex.: Acompanha capa em tecido sublimado"
-            className="mt-1 h-9 text-sm"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:col-span-12">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={handleAddOrUpdateItem}
-            disabled={!pieceName.trim() || uploading}
-            className="rounded-full"
-          >
-            <Plus className="mr-1 size-3.5" />
-            {editingItemId ? "Atualizar peça" : "Adicionar peça ao kit"}
-          </Button>
-          {editingItemId && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={resetDraft}
-              className="rounded-full"
-            >
-              Cancelar edição
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* 3. Lista de itens adicionados ao kit (reordenar, ajustar quantidade, editar e remover) */}
-      {items.length > 0 && (
-        <ul className="space-y-2">
+      ) : (
+        <ul className="space-y-3">
           {items.map((item, idx) => (
             <li
               key={item.id}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-2.5"
+              className="rounded-xl border border-border bg-card p-3 shadow-2xs"
             >
-              {item.image ? (
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white p-1">
-                  <img src={item.image} alt={item.name} className="size-full object-contain" />
+              <div className="flex flex-wrap items-start gap-3">
+                {/* Foto da peça (preview + upload) */}
+                <div className="flex flex-col items-center gap-1.5">
+                  {item.image ? (
+                    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white">
+                      <img
+                        src={item.image}
+                        alt={item.name || "Peça do kit"}
+                        className="h-full w-full object-contain p-1"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60 text-primary">
+                      <Package className="size-5" />
+                    </div>
+                  )}
+
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent">
+                    <Upload className="size-3" />
+                    Foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploading}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await onUploadImage(file);
+                        if (url) handleUpdateField(item.id, "image", url);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
                 </div>
-              ) : (
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60 text-primary">
-                  <Package className="size-5" />
+
+                {/* Campos editáveis da peça */}
+                <div className="grid min-w-0 flex-1 gap-2.5 sm:grid-cols-12">
+                  <div className="sm:col-span-8">
+                    <Label htmlFor={`item-name-${item.id}`} className="text-[11px]">
+                      Nome da peça *
+                    </Label>
+                    <Input
+                      id={`item-name-${item.id}`}
+                      value={item.name}
+                      onChange={(e) => handleUpdateField(item.id, "name", e.target.value)}
+                      placeholder="Ex.: Doceira Mostarda, Tapete Cor de Areia..."
+                      className="mt-1 h-9 text-sm"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <Label htmlFor={`item-qty-${item.id}`} className="text-[11px]">
+                      Quantidade
+                    </Label>
+                    <Input
+                      id={`item-qty-${item.id}`}
+                      type="number"
+                      min={1}
+                      value={item.quantity}
+                      onChange={(e) => handleUpdateField(item.id, "quantity", e.target.value)}
+                      className="mt-1 h-9 text-sm"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <Label htmlFor={`item-dim-${item.id}`} className="text-[11px]">
+                      Medidas (opcional)
+                    </Label>
+                    <Input
+                      id={`item-dim-${item.id}`}
+                      value={item.dimensions || ""}
+                      onChange={(e) => handleUpdateField(item.id, "dimensions", e.target.value)}
+                      placeholder="Ex.: 2,10m x 1,00m"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <Label htmlFor={`item-notes-${item.id}`} className="text-[11px]">
+                      Observação (?) (opcional)
+                    </Label>
+                    <Input
+                      id={`item-notes-${item.id}`}
+                      value={item.notes || ""}
+                      onChange={(e) => handleUpdateField(item.id, "notes", e.target.value)}
+                      placeholder="Ex.: Com capa sublimada"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <Label htmlFor={`item-img-url-${item.id}`} className="text-[11px]">
+                      URL da foto (opcional)
+                    </Label>
+                    <Input
+                      id={`item-img-url-${item.id}`}
+                      value={item.image || ""}
+                      onChange={(e) => handleUpdateField(item.id, "image", e.target.value)}
+                      placeholder="https://..."
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
                 </div>
-              )}
 
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">{item.name}</p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                  <span>Quantidade: {item.quantity}</span>
-                  {item.dimensions && <span>• {item.dimensions}</span>}
-                  {item.notes && <span className="truncate">• {item.notes}</span>}
+                {/* Ações de reordenar e remover */}
+                <div className="flex shrink-0 items-center gap-1 sm:flex-col">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Mover ${item.name || "item"} para cima`}
+                    disabled={idx === 0}
+                    onClick={() => handleMove(idx, -1)}
+                  >
+                    <ArrowUp className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Mover ${item.name || "item"} para baixo`}
+                    disabled={idx === items.length - 1}
+                    onClick={() => handleMove(idx, 1)}
+                  >
+                    <ArrowDown className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Remover ${item.name || "item"}`}
+                    onClick={() => handleRemoveItem(item.id)}
+                  >
+                    <Trash2 className="size-3.5 text-destructive" />
+                  </Button>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Diminuir quantidade de ${item.name}`}
-                  disabled={item.quantity <= 1}
-                  onClick={() => handleChangeQty(item.id, -1)}
-                >
-                  <Minus className="size-3.5" />
-                </Button>
-                <span className="w-6 text-center text-xs font-semibold">{item.quantity}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Aumentar quantidade de ${item.name}`}
-                  onClick={() => handleChangeQty(item.id, 1)}
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-
-                <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Mover ${item.name} para cima`}
-                  disabled={idx === 0}
-                  onClick={() => handleMove(idx, -1)}
-                >
-                  <ArrowUp className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Mover ${item.name} para baixo`}
-                  disabled={idx === items.length - 1}
-                  onClick={() => handleMove(idx, 1)}
-                >
-                  <ArrowDown className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Editar ${item.name}`}
-                  onClick={() => handleEditItem(item)}
-                >
-                  <Pencil className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Remover ${item.name}`}
-                  onClick={() => handleRemoveItem(item.id)}
-                >
-                  <Trash2 className="size-3.5 text-destructive" />
-                </Button>
               </div>
             </li>
           ))}

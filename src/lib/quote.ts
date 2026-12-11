@@ -1,5 +1,6 @@
 import { STORE_CONFIG } from "@/config/store.config";
 import type { Product } from "@/data/catalog";
+import { resolveKitItems } from "@/lib/kit-items";
 export type Modality = "pickup" | "delivery";
 
 export const availabilityModalityLabels: Record<Modality, string> = {
@@ -89,9 +90,10 @@ export function buildAvailabilityMessage(input: {
     `${input.modality === "pickup" ? "🚗" : "🚚"} *Modalidade:* ${availabilityModalityLabels[input.modality]}`,
     `💰 *Valor:* ${formatBRL(getUnitPrice(product))} ${product.rental_period}`,
   );
-  if (product.kitItems && product.kitItems.length > 0) {
+  const kitItems = resolveKitItems(product);
+  if (kitItems.length > 0) {
     lines.push("", "*Itens do kit:*");
-    for (const item of product.kitItems) {
+    for (const item of kitItems) {
       lines.push(`• ${item.quantity}x ${item.name}`);
     }
   }

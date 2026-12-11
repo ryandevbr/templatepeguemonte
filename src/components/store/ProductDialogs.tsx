@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { storeConfig } from "@/config/store.config";
 import type { Product } from "@/data/catalog";
+import { resolveKitItems } from "@/lib/kit-items";
 import {
   buildAvailabilityMessage,
   formatBRL,
@@ -75,6 +75,7 @@ export function ProductDetailDialog() {
 function ProductDetail({ product }: { product: Product }) {
   const { addItem, openDateCheck, openDetail } = useStore();
   const [size, setSize] = useState<string | null>(defaultSize(product));
+  const kitItems = resolveKitItems(product);
 
   return (
     <div className="grid md:grid-cols-2 md:items-start">
@@ -111,23 +112,7 @@ function ProductDetail({ product }: { product: Product }) {
           <span className="text-sm text-muted-foreground">{product.rental_period}</span>
         </p>
 
-        {product.kitItems && product.kitItems.length > 0 ? (
-          <KitItemsList items={product.kitItems} />
-        ) : product.characteristics.length > 0 ? (
-          <>
-            <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-foreground">
-              Itens Inclusos no Kit
-            </h3>
-            <ul className="mt-2.5 space-y-1.5">
-              {product.characteristics.map((item) => (
-                <li key={item} className="flex items-start gap-2 text-sm text-foreground/85">
-                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+        {kitItems.length > 0 && <KitItemsList items={kitItems} />}
 
         {product.sizes.length > 0 && (
           <fieldset className="mt-6">

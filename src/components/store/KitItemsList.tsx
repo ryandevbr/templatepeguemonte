@@ -10,7 +10,7 @@ export function KitItemsList({ items }: { items: KitItem[] }) {
     <section aria-label="Itens inclusos no Kit" className="mt-5">
       <h3 className="text-sm font-semibold text-foreground">Itens inclusos no Kit:</h3>
 
-      <ul className="mt-2.5 space-y-2">
+      <ul className="mt-2.5 flex flex-col gap-2.5">
         {items.map((item) => {
           const hasDetails = Boolean(item.image || item.dimensions || item.notes);
 
@@ -19,43 +19,45 @@ export function KitItemsList({ items }: { items: KitItem[] }) {
               key={item.id}
               className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-foreground transition-colors hover:border-primary/40"
             >
-              {/* Esquerda: Thumbnail 48x48px com fundo branco e object-contain, ou ícone elegante */}
+              {/* Esquerda: Thumbnail 48x48px com fundo branco e object-contain, ou ícone neutro */}
               {item.image ? (
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white p-1">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white">
                   <img
                     src={item.image}
                     alt={item.name}
                     loading="lazy"
                     width={48}
                     height={48}
-                    className="size-full object-contain"
+                    className="h-full w-full object-contain p-1"
                   />
                 </div>
               ) : (
                 <div
-                  className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60 text-primary"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/60 text-primary"
                   aria-hidden="true"
                 >
                   <Package className="size-5" />
                 </div>
               )}
 
-              {/* Centro: Nome em semibold e Quantidade abaixo */}
+              {/* Centro: Nome em destaque (truncate) e Quantidade abaixo */}
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-snug text-foreground">{item.name}</p>
-                <p className="mt-0.5 text-xs text-foreground/75">
+                <p className="truncate text-sm font-semibold leading-tight text-foreground">
+                  {item.name}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   Quantidade: {item.quantity}
                 </p>
               </div>
 
-              {/* Direita: Ícone discreto (?) com Popover de detalhes */}
+              {/* Direita: Botão circular discreto (?) com Popover de detalhes */}
               <Popover>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
                     aria-label={`Ver detalhes de ${item.name}`}
                     title="Ver detalhes da peça"
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground/60 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <HelpCircle className="size-4" />
                   </button>
@@ -76,8 +78,8 @@ export function KitItemsList({ items }: { items: KitItem[] }) {
                   )}
 
                   <p className="text-sm font-semibold leading-snug text-foreground">{item.name}</p>
-                  <p className="mt-0.5 text-xs text-foreground/75">
-                    Quantidade inclusa: {item.quantity}
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Quantidade: {item.quantity}
                   </p>
 
                   {item.dimensions && (
@@ -94,8 +96,8 @@ export function KitItemsList({ items }: { items: KitItem[] }) {
                   )}
 
                   {!hasDetails && (
-                    <p className="mt-2 text-xs text-foreground/65">
-                      Peça inclusa neste kit — pronta para retirada e montagem.
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Item incluso na locação deste kit.
                     </p>
                   )}
                 </PopoverContent>

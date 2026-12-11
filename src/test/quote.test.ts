@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { products } from "@/data/catalog";
 import { filterAndSortProducts } from "@/lib/catalog-search";
+import { parseDescriptionToKitItems, resolveKitItems } from "@/lib/kit-items";
 import {
   buildAvailabilityMessage,
   buildQuoteMessage,
@@ -152,5 +153,48 @@ describe("catálogo", () => {
     expect(message).toContain("(K-1001)");
     expect(message).toContain("*Itens do kit:*");
     expect(message).toContain("• 1x Painel redondo desmontável com capa de folhagens");
+  });
+
+  it("resolveKitItems prioriza kitItems estruturados e faz parse inteligente de descrições antigas", () => {
+    const legacyProduct = {
+      ...byId("kit-safari-baby"),
+      kitItems: [],
+      characteristics: [
+        "Kit completo com painel arredondado em tecido sublimado lilás, 2 mesas com estrutura metálica e tampos em madeira, 3 boleiras brancas e tapete redondo 1,5m",
+      ],
+      description:
+        "Kit completo com painel arredondado em tecido sublimado lilás, 2 mesas com estrutura metálica e tampos em madeira, 3 boleiras brancas e tapete redondo 1,5m",
+    };
+
+    const items = resolveKitItems(legacyProduct);
+    expect(items).toEqual([
+      {
+        id: "parsed-item-1",
+        name: "Painel arredondado em tecido sublimado lilás",
+        quantity: 1,
+      },
+      {
+        id: "parsed-item-2",
+        name: "Mesa com estrutura metálica e tampos em madeira",
+        quantity: 2,
+      },
+      {
+        id: "parsed-item-3",
+        name: "Boleira brancas",
+        quantity: 3,
+      },
+      {
+        id: "parsed-item-4",
+        name: "Tapete redondo 1,5m",
+        quantity: 1,
+      },
+    ]);
+
+    // Parágrafo longo sem separadores de itens retorna [] para ocultar a seção em vez de duplicar a descrição
+    expect(
+      parseDescriptionToKitItems(
+        "Decoração encantadora preparada especialmente para tornar o seu evento inesquecível do início ao fim da celebração",
+      ),
+    ).toEqual([]);
   });
 });

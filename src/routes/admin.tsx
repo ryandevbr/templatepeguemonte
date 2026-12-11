@@ -403,6 +403,24 @@ function AdminPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const sanitizedKitItems: KitItem[] = kitItems
+      .map((item) => {
+        const trimmedName = item.name.trim();
+        const trimmedImage = item.image?.trim();
+        const trimmedDim = item.dimensions?.trim();
+        const trimmedNotes = item.notes?.trim();
+        return {
+          id: item.id,
+          ...(item.pieceId ? { pieceId: item.pieceId } : {}),
+          name: trimmedName,
+          quantity: Math.max(1, Math.round(item.quantity || 1)),
+          ...(trimmedImage ? { image: trimmedImage } : {}),
+          ...(trimmedDim ? { dimensions: trimmedDim } : {}),
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        };
+      })
+      .filter((item) => item.name.length > 0);
+
     const payload = {
       store_slug: STORE_SLUG,
       name: name.trim(),
@@ -414,7 +432,7 @@ function AdminPage() {
       description: description.trim(),
       image_url: imageUrl.trim(),
       sizes: parsedSizes,
-      kit_items: kitItems,
+      kit_items: sanitizedKitItems,
       sold_out: soldOut,
       featured,
     };
@@ -709,6 +727,7 @@ function AdminPage() {
               reusablePieces={reusablePieces}
               onUploadImage={(file) => uploadImageToStorage(file, "pieces")}
               uploading={uploading}
+              description={description}
             />
 
             <div className="sm:col-span-2">
