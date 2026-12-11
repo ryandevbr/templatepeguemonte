@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { modalityLabel } from "./Catalog";
+import { KitItemsList } from "./KitItemsList";
 import { defaultSize, useStore } from "./store-context";
 
 export function ChoiceCard({
@@ -90,6 +91,7 @@ function ProductDetail({ product }: { product: Product }) {
         <DialogHeader className="text-left">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">
             {modalityLabel(product)} • Tema {product.material}
+            {product.code ? ` • Cód. ${product.code}` : ""}
           </p>
           <DialogTitle className="font-display text-2xl font-semibold leading-tight">
             {product.name}
@@ -109,17 +111,23 @@ function ProductDetail({ product }: { product: Product }) {
           <span className="text-sm text-muted-foreground">{product.rental_period}</span>
         </p>
 
-        <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-foreground">
-          Itens Inclusos no Kit
-        </h3>
-        <ul className="mt-2.5 space-y-1.5">
-          {product.characteristics.map((item) => (
-            <li key={item} className="flex items-start gap-2 text-sm text-foreground/85">
-              <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-              {item}
-            </li>
-          ))}
-        </ul>
+        {product.kitItems && product.kitItems.length > 0 ? (
+          <KitItemsList items={product.kitItems} />
+        ) : product.characteristics.length > 0 ? (
+          <>
+            <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-foreground">
+              Itens Inclusos no Kit
+            </h3>
+            <ul className="mt-2.5 space-y-1.5">
+              {product.characteristics.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-sm text-foreground/85">
+                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
 
         {product.sizes.length > 0 && (
           <fieldset className="mt-6">
@@ -153,13 +161,13 @@ function ProductDetail({ product }: { product: Product }) {
 
         <div className="mt-6 grid gap-2">
           <Button
-            className="h-11 rounded-full"
+            className="h-11 rounded-full font-semibold"
             onClick={() => {
               openDetail(null);
               openDateCheck(product, size);
             }}
           >
-            📅 Consultar Data
+            📅 Verificar disponibilidade
           </Button>
           <Button
             variant="outline"

@@ -18,10 +18,22 @@ export type CategoryId =
   | "cha-revelacao"
   | "avulsas";
 
+export interface KitItem {
+  id: string;
+  pieceId?: string;
+  name: string;
+  quantity: number;
+  image?: string;
+  dimensions?: string; // ex: "2,10m x 1,00m"
+  notes?: string; // observação opcional exibida ao clicar no ícone (?)
+}
+
 export interface Product {
   id: string;
   name: string;
   sku: string;
+  /** Código curto de exibição do kit (ex: K-9823). */
+  code?: string;
   /** Categoria principal. */
   category: CategoryId;
   /** Usado como estilo/tema do kit. */
@@ -35,8 +47,10 @@ export interface Product {
   image_url: string;
   /** Resumo curto do que acompanha. */
   description: string;
-  /** Lista de itens inclusos. */
+  /** Lista de itens inclusos (legado em texto simples). */
   characteristics: string[];
+  /** Lista estruturada de peças inclusas no kit. */
+  kitItems?: KitItem[];
   /** Opções de montagem/kit. Vazio quando não há variação. */
   sizes: string[];
   active: boolean;
@@ -70,6 +84,7 @@ export const products: Product[] = [
     id: "kit-safari-baby",
     name: "Kit Safari Baby",
     sku: "KIT-SAF-001",
+    code: "K-1001",
     category: "kits",
     tags: ["infantil"],
     material: "Safari",
@@ -88,6 +103,44 @@ export const products: Product[] = [
       "2 Pelúcias (girafa e leão)",
       "1 Tapete redondo de fibra",
     ],
+    kitItems: [
+      {
+        id: "saf-1",
+        pieceId: "painel-redondo-150",
+        name: "Painel redondo desmontável com capa de folhagens",
+        quantity: 1,
+        image: trioCilindros,
+        dimensions: "1,50m de diâmetro",
+        notes: "Estrutura leve em metal desmontável que cabe no porta-malas.",
+      },
+      {
+        id: "saf-2",
+        pieceId: "trio-cilindros-pmg",
+        name: "Cilindros P/M/G com capas verde, bege e branca",
+        quantity: 3,
+        dimensions: "Alturas: 40cm, 60cm e 80cm",
+        notes: "Encaixam um dentro do outro para facilitar o transporte.",
+      },
+      {
+        id: "saf-3",
+        pieceId: "boleira-ceramica",
+        name: "Boleiras para doces e bolo",
+        quantity: 3,
+        dimensions: "Diâmetros: 20cm, 25cm e 30cm",
+      },
+      {
+        id: "saf-4",
+        name: "Pelúcias tema Safari (girafa e leão)",
+        quantity: 2,
+        notes: "Higienizadas antes de cada locação.",
+      },
+      {
+        id: "saf-5",
+        name: "Tapete redondo de fibra natural",
+        quantity: 1,
+        dimensions: "1,50m de diâmetro",
+      },
+    ],
     sizes: ["Kit P (Mesa + Painel)", "Kit Completo"],
     dimensions: "Painel 1,5m de diâmetro • Cilindros de 40, 60 e 80cm de altura",
     active: true,
@@ -98,6 +151,7 @@ export const products: Product[] = [
     id: "kit-boho-terracota",
     name: "Kit Minimalista Boho Terracota",
     sku: "KIT-BOH-002",
+    code: "K-1002",
     category: "kits",
     tags: ["adulto"],
     material: "Boho",
@@ -116,6 +170,35 @@ export const products: Product[] = [
       "2 Vasos de cerâmica",
       "Arranjos de capim dos pampas",
     ],
+    kitItems: [
+      {
+        id: "boh-1",
+        pieceId: "painel-arco-romano-200",
+        name: "Painel arco romano com capa terracota",
+        quantity: 1,
+        dimensions: "2,00m x 1,00m",
+        notes: "Capa em malha premium sem reflexo nas fotos.",
+      },
+      {
+        id: "boh-2",
+        pieceId: "trio-cilindros-pmg",
+        name: "Cilindros P/M/G (terracota, areia e off-white)",
+        quantity: 3,
+        dimensions: "Alturas: 40cm, 60cm e 80cm",
+      },
+      {
+        id: "boh-3",
+        name: "Boleira de madeira natural",
+        quantity: 1,
+        dimensions: "30cm de diâmetro",
+      },
+      {
+        id: "boh-4",
+        name: "Vasos de cerâmica com capim dos pampas",
+        quantity: 2,
+        notes: "Arranjos permanentes já montados nos vasos.",
+      },
+    ],
     sizes: ["Kit P (Mesa + Painel)", "Kit Completo"],
     dimensions: "Painel 2m x 1m • Cilindros de 40, 60 e 80cm de altura",
     active: true,
@@ -126,6 +209,7 @@ export const products: Product[] = [
     id: "kit-jardim-encantado",
     name: "Kit Jardim Encantado",
     sku: "KIT-JAR-003",
+    code: "K-1003",
     category: "kits",
     tags: ["infantil"],
     material: "Jardim",
@@ -145,6 +229,40 @@ export const products: Product[] = [
       "2 Arranjos florais permanentes",
       "Kit de borboletas decorativas",
     ],
+    kitItems: [
+      {
+        id: "jar-1",
+        pieceId: "painel-redondo-150",
+        name: "Painel redondo com capa floral Jardim",
+        quantity: 1,
+        dimensions: "1,50m de diâmetro",
+      },
+      {
+        id: "jar-2",
+        name: "Mesa provençal branca",
+        quantity: 1,
+        dimensions: "1,10m x 45cm x 78cm",
+        notes: "Pés desmontáveis para transporte fácil.",
+      },
+      {
+        id: "jar-3",
+        pieceId: "trio-cilindros-pmg",
+        name: "Cilindros com capas rosa e verde sálvia",
+        quantity: 3,
+        dimensions: "Alturas: 40cm, 60cm e 80cm",
+      },
+      {
+        id: "jar-4",
+        pieceId: "boleira-ceramica",
+        name: "Boleiras e bandejas",
+        quantity: 5,
+      },
+      {
+        id: "jar-5",
+        name: "Arranjos florais permanentes + borboletas",
+        quantity: 2,
+      },
+    ],
     sizes: ["Kit P (Mesa + Painel)", "Kit Completo"],
     dimensions: "Painel 1,5m de diâmetro • Mesa 1,10m x 45cm",
     active: true,
@@ -155,6 +273,7 @@ export const products: Product[] = [
     id: "kit-cha-revelacao-ursinhos",
     name: "Kit Chá Revelação Ursinhos",
     sku: "KIT-CHA-004",
+    code: "K-1004",
     category: "cha-revelacao",
     tags: ["kits", "infantil"],
     material: "Ursinhos",
@@ -172,6 +291,38 @@ export const products: Product[] = [
       "3 Boleiras brancas",
       "2 Ursinhos de pelúcia",
       "2 Vasos com arranjos",
+    ],
+    kitItems: [
+      {
+        id: "cha-1",
+        pieceId: "painel-redondo-150",
+        name: "Painel redondo com capa bege",
+        quantity: 1,
+        dimensions: "1,50m de diâmetro",
+      },
+      {
+        id: "cha-2",
+        pieceId: "trio-cilindros-pmg",
+        name: "Cilindros P/M/G (rosa, azul e bege)",
+        quantity: 3,
+        dimensions: "Alturas: 40cm, 60cm e 80cm",
+      },
+      {
+        id: "cha-3",
+        pieceId: "boleira-ceramica",
+        name: "Boleiras brancas",
+        quantity: 3,
+      },
+      {
+        id: "cha-4",
+        name: "Ursinhos de pelúcia",
+        quantity: 2,
+      },
+      {
+        id: "cha-5",
+        name: "Vasos com arranjos delicados",
+        quantity: 2,
+      },
     ],
     sizes: ["Kit P (Mesa + Painel)", "Kit Completo"],
     dimensions: "Painel 1,5m de diâmetro • Cilindros de 40, 60 e 80cm de altura",

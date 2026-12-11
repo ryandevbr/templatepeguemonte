@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   LogOut,
@@ -12,12 +12,18 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
+import { KitItemsManager, type ReusablePiece } from "@/components/admin/KitItemsManager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
-import type { CategoryId } from "@/data/catalog";
+import type { CategoryId, KitItem } from "@/data/catalog";
+import {
+  fetchRentalPiecesFromSupabase,
+  normalizeKitItems,
+  type RentalPiece,
+} from "@/lib/supabase";
 
 export const Route = createFileRoute("/admin")({
   component: AdminPage,
@@ -27,6 +33,8 @@ interface AdminProduct {
   id: string;
   store_slug: string;
   name: string;
+  sku_code?: string | null;
+  sku?: string | null;
   category: string;
   price: number;
   sale_price: number | null;
@@ -34,6 +42,7 @@ interface AdminProduct {
   description: string;
   image_url: string;
   sizes: string[];
+  kit_items?: unknown;
   sold_out: boolean;
   featured: boolean;
 }
@@ -74,6 +83,7 @@ function AdminPage() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [rentalPieces, setRentalPieces] = useState<RentalPiece[]>([]);
   const [banner, setBanner] = useState<AdminBanner | null>(null);
   const [aboutBanner, setAboutBanner] = useState<AdminBanner | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -82,6 +92,7 @@ function AdminPage() {
   // Formulário de produto
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [skuCode, setSkuCode] = useState("");
   const [category, setCategory] = useState<CategoryId>("kits");
   const [price, setPrice] = useState("");
   const [salePrice, setSalePrice] = useState("");
@@ -89,8 +100,57 @@ function AdminPage() {
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [sizesText, setSizesText] = useState("");
+  const [kitItems, setKitItems] = useState<KitItem[]>([]);
   const [soldOut, setSoldOut] = useState(false);
   const [featured, setFeatured] = useState(false);
+
+  const reusablePieces = useMemo<ReusablePiece[]>(() => {
+    const map = new Map<string, ReusablePiece>();
+
+    for (const piece of rentalPieces) {
+      const key = piece.name.trim().toLowerCase();
+      if (!key) continue;
+      map.set(key, {
+        id: piece.id,
+        name: piece.name,
+        ...(piece.image ? { image: piece.image } : {}),
+        ...(piece.dimensions ? { dimensions: piece.dimensions } : {}),
+        ...(piece.notes ? { notes: piece.notes } : {}),
+      });
+    }
+
+    for (const product of products) {
+      const items = normalizeKitItems(product.kit_items);
+      for (const item of items) {
+        const key = item.name.trim().toLowerCase();
+        if (!key) continue;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, {
+            id: item.pieceId || item.id,
+            name: item.name,
+            ...(item.image ? { image: item.image } : {}),
+            ...(item.dimensions ? { dimensions: item.dimensions } : {}),
+            ...(item.notes ? { notes: item.notes } : {}),
+          });
+        } else {
+          // Enriquece com foto/medidas/observação caso a entrada anterior não tivesse
+          const mergedImage = existing.image || item.image;
+          const mergedDimensions = existing.dimensions || item.dimensions;
+          const mergedNotes = existing.notes || item.notes;
+          map.set(key, {
+            id: existing.id,
+            name: existing.name,
+            ...(mergedImage ? { image: mergedImage } : {}),
+            ...(mergedDimensions ? { dimensions: mergedDimensions } : {}),
+            ...(mergedNotes ? { notes: mergedNotes } : {}),
+          });
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }, [products, rentalPieces]);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(`vitrine_admin_token_${STORE_SLUG}`);
@@ -147,7 +207,7 @@ function AdminPage() {
         Authorization: `Bearer ${accessToken}`,
       };
 
-    const [prodRes, bannerRes] = await Promise.all([
+      const [prodRes, bannerRes, pieces] = await Promise.all([
         fetch(
           `${SUPABASE_URL}/rest/v1/products?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*&order=created_at.asc`,
           { headers },
@@ -156,7 +216,10 @@ function AdminPage() {
           `${SUPABASE_URL}/rest/v1/hero_banners?store_slug=eq.${encodeURIComponent(STORE_SLUG)}&select=*`,
           { headers },
         ),
+        fetchRentalPiecesFromSupabase(accessToken),
       ]);
+
+      setRentalPieces(pieces);
 
       if (prodRes.status === 401) {
         handleLogout();
@@ -295,6 +358,7 @@ function AdminPage() {
   function startEdit(item: AdminProduct) {
     setEditingId(item.id);
     setName(item.name || "");
+    setSkuCode(item.sku_code || item.sku || "");
     setCategory((item.category as CategoryId) || "kits");
     setPrice(String(item.price ?? ""));
     setSalePrice(item.sale_price ? String(item.sale_price) : "");
@@ -302,6 +366,7 @@ function AdminPage() {
     setDescription(item.description || "");
     setImageUrl(item.image_url || "");
     setSizesText(Array.isArray(item.sizes) ? item.sizes.join(", ") : "");
+    setKitItems(normalizeKitItems(item.kit_items));
     setSoldOut(Boolean(item.sold_out));
     setFeatured(Boolean(item.featured));
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -310,6 +375,7 @@ function AdminPage() {
   function resetForm() {
     setEditingId(null);
     setName("");
+    setSkuCode("");
     setCategory("kits");
     setPrice("");
     setSalePrice("");
@@ -317,6 +383,7 @@ function AdminPage() {
     setDescription("");
     setImageUrl("");
     setSizesText("");
+    setKitItems([]);
     setSoldOut(false);
     setFeatured(false);
   }
@@ -339,6 +406,7 @@ function AdminPage() {
     const payload = {
       store_slug: STORE_SLUG,
       name: name.trim(),
+      sku_code: skuCode.trim() || null,
       category,
       price: numericPrice,
       sale_price: isOnSale ? numericSale : null,
@@ -346,6 +414,7 @@ function AdminPage() {
       description: description.trim(),
       image_url: imageUrl.trim(),
       sizes: parsedSizes,
+      kit_items: kitItems,
       sold_out: soldOut,
       featured,
     };
@@ -573,6 +642,17 @@ function AdminPage() {
             </div>
 
             <div>
+              <Label htmlFor="kit-code">Código do Kit (SKU — opcional)</Label>
+              <Input
+                id="kit-code"
+                value={skuCode}
+                onChange={(e) => setSkuCode(e.target.value)}
+                placeholder="Ex.: K-9823"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
               <Label htmlFor="kit-cat">Categoria</Label>
               <select
                 id="kit-cat"
@@ -612,7 +692,7 @@ function AdminPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <Label htmlFor="kit-desc">Itens inclusos / Descrição</Label>
+              <Label htmlFor="kit-desc">Descrição resumida do Kit</Label>
               <Textarea
                 id="kit-desc"
                 rows={3}
@@ -622,6 +702,14 @@ function AdminPage() {
                 className="mt-1"
               />
             </div>
+
+            <KitItemsManager
+              items={kitItems}
+              onChange={setKitItems}
+              reusablePieces={reusablePieces}
+              onUploadImage={(file) => uploadImageToStorage(file, "pieces")}
+              uploading={uploading}
+            />
 
             <div className="sm:col-span-2">
               <Label htmlFor="kit-img">Foto do Kit (Upload ou URL)</Label>
@@ -734,9 +822,20 @@ function AdminPage() {
                       </div>
                     )}
                     <div>
-                      <p className="font-medium text-foreground">{item.name}</p>
+                      <p className="font-medium text-foreground">
+                        {item.name}
+                        {(item.sku_code || item.sku) && (
+                          <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">
+                            {item.sku_code || item.sku}
+                          </span>
+                        )}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         R$ {Number(item.price).toFixed(2).replace(".", ",")} • {item.category}
+                        {(() => {
+                          const count = normalizeKitItems(item.kit_items).length;
+                          return count > 0 ? ` • ${count} ${count === 1 ? "peça" : "peças"}` : "";
+                        })()}
                         {item.sold_out ? " • Indisponível" : ""}
                       </p>
                     </div>

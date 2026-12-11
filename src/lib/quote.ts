@@ -76,10 +76,11 @@ export function buildAvailabilityMessage(input: {
   modality: Modality;
 }): string {
   const { product } = input;
+  const codeSuffix = product.code ? ` (${product.code})` : "";
   const lines = [
     `Olá, *${input.storeName}*! Gostaria de verificar a disponibilidade:`,
     "",
-    `🎈 *Kit:* ${product.name}`,
+    `🎈 *Kit:* ${product.name}${codeSuffix}`,
   ];
   if (input.size) lines.push(`📦 *Variação:* ${input.size}`);
   lines.push(`📅 *Data do evento:* ${formatDateBR(input.eventDate)}`);
@@ -87,9 +88,14 @@ export function buildAvailabilityMessage(input: {
   lines.push(
     `${input.modality === "pickup" ? "🚗" : "🚚"} *Modalidade:* ${availabilityModalityLabels[input.modality]}`,
     `💰 *Valor:* ${formatBRL(getUnitPrice(product))} ${product.rental_period}`,
-    "",
-    "Essa data está disponível?",
   );
+  if (product.kitItems && product.kitItems.length > 0) {
+    lines.push("", "*Itens do kit:*");
+    for (const item of product.kitItems) {
+      lines.push(`• ${item.quantity}x ${item.name}`);
+    }
+  }
+  lines.push("", "Essa data está disponível?");
   return lines.join("\n");
 }
 

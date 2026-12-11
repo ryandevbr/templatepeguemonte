@@ -11,6 +11,7 @@ import {
   readableForeground,
   whatsappUrl,
 } from "@/lib/quote";
+import { normalizeKitItems } from "@/lib/supabase";
 
 const byId = (id: string) => {
   const product = products.find((p) => p.id === id);
@@ -93,5 +94,63 @@ describe("catálogo", () => {
     expect(ids("todos", "safari")).toEqual(["kit-safari-baby"]);
     expect(ids("todos", "", "menor-valor")[0]).toBe("arco-organico-desmontavel");
     expect(ids("todos", "", "maior-valor")[0]).toBe("kit-jardim-encantado");
+  });
+
+  it("normaliza kit_items do Supabase com fallback vazio para produtos antigos", () => {
+    expect(normalizeKitItems(null)).toEqual([]);
+    expect(normalizeKitItems(undefined)).toEqual([]);
+    expect(normalizeKitItems("invalid-json")).toEqual([]);
+
+    const parsed = normalizeKitItems([
+      {
+        id: "p1",
+        piece_id: "painel-1",
+        name: "Painel redondo 1,5m",
+        quantity: 1,
+        image_url: "https://example.com/painel.png",
+        dimensions: "1,50m",
+        notes: "Com capa",
+      },
+      {
+        name: "Boleira",
+        quantity: 0,
+      },
+      {
+        name: "   ",
+        quantity: 2,
+      },
+    ]);
+
+    expect(parsed).toEqual([
+      {
+        id: "p1",
+        pieceId: "painel-1",
+        name: "Painel redondo 1,5m",
+        quantity: 1,
+        image: "https://example.com/painel.png",
+        dimensions: "1,50m",
+        notes: "Com capa",
+      },
+      {
+        id: "kit-item-2",
+        name: "Boleira",
+        quantity: 1,
+      },
+    ]);
+  });
+
+  it("inclui código e itens do kit na mensagem de disponibilidade", () => {
+    const message = buildAvailabilityMessage({
+      storeName: "Loja",
+      product: byId("kit-safari-baby"),
+      size: "Kit Completo",
+      eventDate: "2026-12-20",
+      returnDate: "",
+      modality: "pickup",
+    });
+
+    expect(message).toContain("(K-1001)");
+    expect(message).toContain("*Itens do kit:*");
+    expect(message).toContain("• 1x Painel redondo desmontável com capa de folhagens");
   });
 });

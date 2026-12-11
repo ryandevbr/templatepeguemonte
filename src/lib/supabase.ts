@@ -1,5 +1,5 @@
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
-import type { CategoryId, Product } from "@/data/catalog";
+import type { CategoryId, KitItem, Product } from "@/data/catalog";
 
 interface SupabaseProductRow {
   id: string;
@@ -20,6 +20,93 @@ interface SupabaseProductRow {
   sizes?: string[];
   material?: string;
   sku?: string;
+  sku_code?: string | null;
+  kit_items?: unknown;
+}
+
+export interface RentalPiece {
+  id: string;
+  name: string;
+  image?: string;
+  dimensions?: string;
+  notes?: string;
+}
+
+interface RawKitItemRow {
+  id?: unknown;
+  pieceId?: unknown;
+  piece_id?: unknown;
+  name?: unknown;
+  quantity?: unknown;
+  image?: unknown;
+  image_url?: unknown;
+  dimensions?: unknown;
+  notes?: unknown;
+}
+
+interface RawRentalPieceRow {
+  id?: unknown;
+  name?: unknown;
+  image?: unknown;
+  image_url?: unknown;
+  dimensions?: unknown;
+  notes?: unknown;
+}
+
+export function normalizeKitItems(raw: unknown): KitItem[] {
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+
+  const result: KitItem[] = [];
+  list.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object") return;
+    const item = entry as RawKitItemRow;
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    if (!name) return;
+
+    const rawQty = typeof item.quantity === "number" ? item.quantity : Number(item.quantity);
+    const quantity = Number.isFinite(rawQty) && rawQty >= 1 ? Math.fround(rawQty) : 1;
+
+    const id =
+      typeof item.id === "string" && item.id.trim() ? item.id.trim() : `kit-item-${index + 1}`;
+    const pieceId =
+      typeof item.pieceId === "string" && item.pieceId.trim()
+        ? item.pieceId.trim()
+        : typeof item.piece_id === "string" && item.piece_id.trim()
+          ? item.piece_id.trim()
+          : undefined;
+    const image =
+      typeof item.image === "string" && item.image.trim()
+        ? item.image.trim()
+        : typeof item.image_url === "string" && item.image_url.trim()
+          ? item.image_url.trim()
+          : undefined;
+    const dimensions =
+      typeof item.dimensions === "string" && item.dimensions.trim()
+        ? item.dimensions.trim()
+        : undefined;
+    const notes =
+      typeof item.notes === "string" && item.notes.trim() ? item.notes.trim() : undefined;
+
+    result.push({
+      id,
+      ...(pieceId ? { pieceId } : {}),
+      name,
+      quantity,
+      ...(image ? { image } : {}),
+      ...(dimensions ? { dimensions } : {}),
+      ...(notes ? { notes } : {}),
+    });
+  });
+
+  return result;
 }
 
 function normalizeCategory(raw?: string): CategoryId {
@@ -88,10 +175,17 @@ export async function fetchStoreProductsFromSupabase(): Promise<Product[] | null
           (Array.isArray(row.images) && row.images[0]) ||
           "";
 
+        const skuCode =
+          (typeof row.sku_code === "string" && row.sku_code.trim()) ||
+          (typeof row.sku === "string" && row.sku.trim()) ||
+          undefined;
+        const kitItems = normalizeKitItems(row.kit_items);
+
         return {
           id: String(row.id || `prod-${idx + 1}`),
           name: row.name || `Kit #${idx + 1}`,
-          sku: row.sku || `KIT-${String(idx + 1).padStart(3, "0")}`,
+          sku: skuCode || `KIT-${String(idx + 1).padStart(3, "0")}`,
+          ...(skuCode ? { code: skuCode } : {}),
           category: normalizeCategory(row.category),
           material: row.material || "Pegue e Monte",
           price,
@@ -108,6 +202,7 @@ export async function fetchStoreProductsFromSupabase(): Promise<Product[] | null
                 .map((s) => s.trim())
                 .filter(Boolean)
             : [],
+          kitItems,
           sizes: Array.isArray(row.sizes) ? row.sizes : [],
           active: true,
           featured: row.featured ?? idx < 3,
@@ -203,5 +298,62 @@ export async function fetchAboutImageFromSupabase(): Promise<string | null> {
     return aboutRow?.image_url || aboutRow?.image || aboutRow?.url || null;
   } catch {
     return null;
+  }
+}
+
+export async function fetchRentalPiecesFromSupabase(accessToken?: string): Promise<RentalPiece[]> {
+  const supabaseUrl = (
+    import.meta.env["VITE_SUPABASE_URL"] ||
+    STORE_CONFIG.supabaseUrl ||
+    ""
+  ).replace(/\/+$/, "");
+  const supabaseKey =
+    import.meta.env["VITE_SUPABASE_ANON_KEY"] || STORE_CONFIG.supabaseAnonKey || "";
+  const slug = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
+
+  if (!supabaseUrl || !supabaseKey || !slug) {
+    return [];
+  }
+
+  try {
+    const endpoint = `${supabaseUrl}/rest/v1/rental_pieces?store_slug=eq.${encodeURIComponent(slug)}&select=*&order=name.asc`;
+    const response = await fetch(endpoint, {
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken || supabaseKey}`,
+      },
+    });
+
+    if (!response.ok) return [];
+
+    const rows = (await response.json()) as RawRentalPieceRow[];
+    if (!Array.isArray(rows)) return [];
+
+    const pieces: RentalPiece[] = [];
+    for (const row of rows) {
+      const name = typeof row.name === "string" ? row.name.trim() : "";
+      if (!name) continue;
+      const image =
+        (typeof row.image === "string" && row.image.trim()) ||
+        (typeof row.image_url === "string" && row.image_url.trim()) ||
+        undefined;
+      const dimensions =
+        typeof row.dimensions === "string" && row.dimensions.trim()
+          ? row.dimensions.trim()
+          : undefined;
+      const notes =
+        typeof row.notes === "string" && row.notes.trim() ? row.notes.trim() : undefined;
+
+      pieces.push({
+        id: String(row.id || `piece-${pieces.length + 1}`),
+        name,
+        ...(image ? { image } : {}),
+        ...(dimensions ? { dimensions } : {}),
+        ...(notes ? { notes } : {}),
+      });
+    }
+    return pieces;
+  } catch {
+    return [];
   }
 }
