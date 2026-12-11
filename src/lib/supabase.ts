@@ -24,12 +24,42 @@ interface SupabaseProductRow {
   kit_items?: unknown;
 }
 
+export type PieceCategory =
+  | "Painéis"
+  | "Mesas & Cilindros"
+  | "Bandejas & Doceiras"
+  | "Vasos & Arranjos"
+  | "Tapetes"
+  | "Letreiros & MDF"
+  | "Outros";
+
+export const PIECE_CATEGORIES: readonly PieceCategory[] = [
+  "Painéis",
+  "Mesas & Cilindros",
+  "Bandejas & Doceiras",
+  "Vasos & Arranjos",
+  "Tapetes",
+  "Letreiros & MDF",
+  "Outros",
+];
+
 export interface RentalPiece {
   id: string;
   name: string;
+  category: PieceCategory;
   image?: string;
   dimensions?: string;
   notes?: string;
+}
+
+function normalizePieceCategory(raw: unknown): PieceCategory {
+  if (typeof raw !== "string") return "Outros";
+  const found = PIECE_CATEGORIES.find(
+    (c) =>
+      c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") ===
+      raw.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+  );
+  return found ?? "Outros";
 }
 
 interface RawKitItemRow {
@@ -47,6 +77,7 @@ interface RawKitItemRow {
 interface RawRentalPieceRow {
   id?: unknown;
   name?: unknown;
+  category?: unknown;
   image?: unknown;
   image_url?: unknown;
   dimensions?: unknown;
@@ -301,15 +332,43 @@ export async function fetchAboutImageFromSupabase(): Promise<string | null> {
   }
 }
 
+function mapRentalPieceRow(row: RawRentalPieceRow, fallbackIndex = 0): RentalPiece | null {
+  const name = typeof row.name === "string" ? row.name.trim() : "";
+  if (!name) return null;
+  const image =
+    (typeof row.image_url === "string" && row.image_url.trim()) ||
+    (typeof row.image === "string" && row.image.trim()) ||
+    undefined;
+  const dimensions =
+    typeof row.dimensions === "string" && row.dimensions.trim()
+      ? row.dimensions.trim()
+      : undefined;
+  const notes =
+    typeof row.notes === "string" && row.notes.trim() ? row.notes.trim() : undefined;
+
+  return {
+    id: String(row.id || `piece-${fallbackIndex + 1}`),
+    name,
+    category: normalizePieceCategory(row.category),
+    ...(image ? { image } : {}),
+    ...(dimensions ? { dimensions } : {}),
+    ...(notes ? { notes } : {}),
+  };
+}
+
+function getSupabaseEnv() {
+  return {
+    url: (import.meta.env["VITE_SUPABASE_URL"] || STORE_CONFIG.supabaseUrl || "").replace(
+      /\/+$/,
+      "",
+    ),
+    anonKey: import.meta.env["VITE_SUPABASE_ANON_KEY"] || STORE_CONFIG.supabaseAnonKey || "",
+    slug: import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG,
+  };
+}
+
 export async function fetchRentalPiecesFromSupabase(accessToken?: string): Promise<RentalPiece[]> {
-  const supabaseUrl = (
-    import.meta.env["VITE_SUPABASE_URL"] ||
-    STORE_CONFIG.supabaseUrl ||
-    ""
-  ).replace(/\/+$/, "");
-  const supabaseKey =
-    import.meta.env["VITE_SUPABASE_ANON_KEY"] || STORE_CONFIG.supabaseAnonKey || "";
-  const slug = import.meta.env["VITE_STORE_SLUG"] || ACTIVE_STORE_SLUG;
+  const { url: supabaseUrl, anonKey: supabaseKey, slug } = getSupabaseEnv();
 
   if (!supabaseUrl || !supabaseKey || !slug) {
     return [];
@@ -330,30 +389,130 @@ export async function fetchRentalPiecesFromSupabase(accessToken?: string): Promi
     if (!Array.isArray(rows)) return [];
 
     const pieces: RentalPiece[] = [];
-    for (const row of rows) {
-      const name = typeof row.name === "string" ? row.name.trim() : "";
-      if (!name) continue;
-      const image =
-        (typeof row.image === "string" && row.image.trim()) ||
-        (typeof row.image_url === "string" && row.image_url.trim()) ||
-        undefined;
-      const dimensions =
-        typeof row.dimensions === "string" && row.dimensions.trim()
-          ? row.dimensions.trim()
-          : undefined;
-      const notes =
-        typeof row.notes === "string" && row.notes.trim() ? row.notes.trim() : undefined;
-
-      pieces.push({
-        id: String(row.id || `piece-${pieces.length + 1}`),
-        name,
-        ...(image ? { image } : {}),
-        ...(dimensions ? { dimensions } : {}),
-        ...(notes ? { notes } : {}),
-      });
-    }
+    rows.forEach((row, idx) => {
+      const mapped = mapRentalPieceRow(row, idx);
+      if (mapped) pieces.push(mapped);
+    });
     return pieces;
   } catch {
     return [];
+  }
+}
+
+export interface RentalPieceInput {
+  name: string;
+  category: PieceCategory;
+  image?: string;
+  dimensions?: string;
+  notes?: string;
+}
+
+export async function createRentalPieceInSupabase(
+  input: RentalPieceInput,
+  accessToken: string,
+): Promise<{ data: RentalPiece | null; error?: string }> {
+  const { url: supabaseUrl, anonKey: supabaseKey, slug } = getSupabaseEnv();
+  if (!supabaseUrl || !supabaseKey || !slug) {
+    return { data: null, error: "Supabase não configurado." };
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rental_pieces`, {
+      method: "POST",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify({
+        store_slug: slug,
+        name: input.name.trim(),
+        category: input.category,
+        image_url: input.image?.trim() || null,
+        dimensions: input.dimensions?.trim() || null,
+        notes: input.notes?.trim() || null,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { data: null, error: errText || `Erro HTTP ${res.status}` };
+    }
+
+    const rows = (await res.json()) as RawRentalPieceRow[];
+    const mapped = Array.isArray(rows) && rows[0] ? mapRentalPieceRow(rows[0]) : null;
+    return { data: mapped };
+  } catch {
+    return { data: null, error: "Erro de conexão ao salvar peça." };
+  }
+}
+
+export async function updateRentalPieceInSupabase(
+  id: string,
+  input: RentalPieceInput,
+  accessToken: string,
+): Promise<{ data: RentalPiece | null; error?: string }> {
+  const { url: supabaseUrl, anonKey: supabaseKey } = getSupabaseEnv();
+  if (!supabaseUrl || !supabaseKey) {
+    return { data: null, error: "Supabase não configurado." };
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rental_pieces?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify({
+        name: input.name.trim(),
+        category: input.category,
+        image_url: input.image?.trim() || null,
+        dimensions: input.dimensions?.trim() || null,
+        notes: input.notes?.trim() || null,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { data: null, error: errText || `Erro HTTP ${res.status}` };
+    }
+
+    const rows = (await res.json()) as RawRentalPieceRow[];
+    const mapped = Array.isArray(rows) && rows[0] ? mapRentalPieceRow(rows[0]) : null;
+    return { data: mapped };
+  } catch {
+    return { data: null, error: "Erro de conexão ao atualizar peça." };
+  }
+}
+
+export async function deleteRentalPieceInSupabase(
+  id: string,
+  accessToken: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const { url: supabaseUrl, anonKey: supabaseKey } = getSupabaseEnv();
+  if (!supabaseUrl || !supabaseKey) {
+    return { ok: false, error: "Supabase não configurado." };
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rental_pieces?id=eq.${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, error: errText || `Erro HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Erro de conexão ao excluir peça." };
   }
 }

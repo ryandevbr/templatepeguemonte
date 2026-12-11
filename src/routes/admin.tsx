@@ -10,9 +10,12 @@ import {
   Image as ImageIcon,
   Package,
   ArrowLeft,
+  Boxes,
+  Settings,
 } from "lucide-react";
 
-import { KitItemsManager, type ReusablePiece } from "@/components/admin/KitItemsManager";
+import { KitItemsManager } from "@/components/admin/KitItemsManager";
+import { PieceInventoryTab } from "@/components/admin/PieceInventoryTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,10 +23,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { ACTIVE_STORE_SLUG, STORE_CONFIG } from "@/config/store.config";
 import type { CategoryId, KitItem } from "@/data/catalog";
 import {
+  createRentalPieceInSupabase,
+  deleteRentalPieceInSupabase,
   fetchRentalPiecesFromSupabase,
   normalizeKitItems,
+  updateRentalPieceInSupabase,
   type RentalPiece,
+  type RentalPieceInput,
 } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin")({
   component: AdminPage,
@@ -76,7 +84,10 @@ const CATEGORY_OPTIONS: { value: CategoryId; label: string }[] = [
   { value: "avulsas", label: "Peças Avulsas" },
 ];
 
+type AdminTab = "kits" | "pieces" | "settings";
+
 function AdminPage() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("kits");
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -104,19 +115,13 @@ function AdminPage() {
   const [soldOut, setSoldOut] = useState(false);
   const [featured, setFeatured] = useState(false);
 
-  const reusablePieces = useMemo<ReusablePiece[]>(() => {
-    const map = new Map<string, ReusablePiece>();
+  const inventoryCatalog = useMemo<RentalPiece[]>(() => {
+    const map = new Map<string, RentalPiece>();
 
     for (const piece of rentalPieces) {
       const key = piece.name.trim().toLowerCase();
       if (!key) continue;
-      map.set(key, {
-        id: piece.id,
-        name: piece.name,
-        ...(piece.image ? { image: piece.image } : {}),
-        ...(piece.dimensions ? { dimensions: piece.dimensions } : {}),
-        ...(piece.notes ? { notes: piece.notes } : {}),
-      });
+      map.set(key, piece);
     }
 
     for (const product of products) {
@@ -129,18 +134,19 @@ function AdminPage() {
           map.set(key, {
             id: item.pieceId || item.id,
             name: item.name,
+            category: "Outros",
             ...(item.image ? { image: item.image } : {}),
             ...(item.dimensions ? { dimensions: item.dimensions } : {}),
             ...(item.notes ? { notes: item.notes } : {}),
           });
         } else {
-          // Enriquece com foto/medidas/observação caso a entrada anterior não tivesse
           const mergedImage = existing.image || item.image;
           const mergedDimensions = existing.dimensions || item.dimensions;
           const mergedNotes = existing.notes || item.notes;
           map.set(key, {
             id: existing.id,
             name: existing.name,
+            category: existing.category,
             ...(mergedImage ? { image: mergedImage } : {}),
             ...(mergedDimensions ? { dimensions: mergedDimensions } : {}),
             ...(mergedNotes ? { notes: mergedNotes } : {}),
@@ -388,6 +394,53 @@ function AdminPage() {
     setFeatured(false);
   }
 
+  async function handleCreatePiece(input: RentalPieceInput): Promise<RentalPiece | null> {
+    if (!token) return null;
+    const { data, error } = await createRentalPieceInSupabase(input, token);
+    if (error || !data) {
+      toast.error(
+        "Não foi possível salvar na tabela rental_pieces. Verifique se a tabela foi criada no Supabase.",
+      );
+      return null;
+    }
+    setRentalPieces((prev) =>
+      [...prev, data].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    );
+    toast.success(`Peça "${data.name}" cadastrada no acervo!`);
+    return data;
+  }
+
+  async function handleUpdatePiece(
+    id: string,
+    input: RentalPieceInput,
+  ): Promise<RentalPiece | null> {
+    if (!token) return null;
+    const { data, error } = await updateRentalPieceInSupabase(id, input, token);
+    if (error || !data) {
+      toast.error("Erro ao atualizar peça no acervo.");
+      return null;
+    }
+    setRentalPieces((prev) =>
+      prev
+        .map((piece) => (piece.id === id ? data : piece))
+        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    );
+    toast.success("Peça atualizada!");
+    return data;
+  }
+
+  async function handleDeletePiece(id: string): Promise<boolean> {
+    if (!token || !window.confirm("Excluir esta peça do acervo permanentemente?")) return false;
+    const { ok } = await deleteRentalPieceInSupabase(id, token);
+    if (!ok) {
+      toast.error("Erro ao excluir peça.");
+      return false;
+    }
+    setRentalPieces((prev) => prev.filter((piece) => piece.id !== id));
+    toast.success("Peça removida do acervo.");
+    return true;
+  }
+
   async function handleSaveProduct(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -403,18 +456,18 @@ function AdminPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const sanitizedKitItems: KitItem[] = kitItems
+    const sanitizedKitItems = kitItems
       .map((item) => {
         const trimmedName = item.name.trim();
-        const trimmedImage = item.image?.trim();
+        const trimmedImage = item.image?.trim() || "";
         const trimmedDim = item.dimensions?.trim();
         const trimmedNotes = item.notes?.trim();
         return {
           id: item.id,
-          ...(item.pieceId ? { pieceId: item.pieceId } : {}),
+          pieceId: item.pieceId || item.id,
           name: trimmedName,
           quantity: Math.max(1, Math.round(item.quantity || 1)),
-          ...(trimmedImage ? { image: trimmedImage } : {}),
+          image: trimmedImage,
           ...(trimmedDim ? { dimensions: trimmedDim } : {}),
           ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         };
@@ -557,90 +610,159 @@ function AdminPage() {
             Sair
           </Button>
         </div>
+
+        {/* Navegação por abas */}
+        <nav
+          aria-label="Seções do painel administrativo"
+          className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4"
+        >
+          {(
+            [
+              { id: "kits", label: "Kits & Decorações", icon: Package, count: products.length },
+              {
+                id: "pieces",
+                label: "Acervo de Peças",
+                icon: Boxes,
+                count: rentalPieces.length,
+              },
+              { id: "settings", label: "Configurações / Banners", icon: Settings },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "inline-flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors",
+                  active
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" />
+                {tab.label}
+                {"count" in tab && (
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      active
+                        ? "bg-primary/15 text-primary"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       <main className="mx-auto mt-8 max-w-5xl space-y-8 px-4">
-        {/* Banner Principal */}
-        <section className="rounded-2xl border border-border bg-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-                <ImageIcon className="size-5 text-primary" />
-                Banner Principal (Hero)
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Recomendado: imagem horizontal (1600x1024px) com foco à direita.
-              </p>
-            </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
-              <Upload className="size-4" />
-              {uploading ? "Enviando..." : "Trocar Banner"}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploading}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleBannerUpload(file);
-                }}
-              />
-            </label>
-          </div>
+        {activeTab === "settings" && (
+          <>
+            {/* Banner Principal */}
+            <section className="rounded-2xl border border-border bg-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                    <ImageIcon className="size-5 text-primary" />
+                    Banner Principal (Hero)
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Recomendado: imagem horizontal (1600x1024px) com foco à direita.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                  <Upload className="size-4" />
+                  {uploading ? "Enviando..." : "Trocar Banner"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleBannerUpload(file);
+                    }}
+                  />
+                </label>
+              </div>
 
-          {banner?.image_url && (
-            <div className="mt-4 overflow-hidden rounded-xl border border-border">
-              <img
-                src={banner.image_url}
-                alt="Banner atual"
-                className="h-44 w-full object-cover object-[78%_center]"
-              />
-            </div>
-          )}
-        </section>
+              {banner?.image_url && (
+                <div className="mt-4 overflow-hidden rounded-xl border border-border">
+                  <img
+                    src={banner.image_url}
+                    alt="Banner atual"
+                    className="h-44 w-full object-cover object-[78%_center]"
+                  />
+                </div>
+              )}
+            </section>
 
-        {/* Foto da Seção Sobre */}
-        <section className="rounded-2xl border border-border bg-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-                <ImageIcon className="size-5 text-primary" />
-                Foto da Seção &ldquo;Sobre&rdquo;
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Imagem vertical exibida ao lado de &ldquo;Nossa história&rdquo; (proporção 4:5, ex.: 832x1040px).
-              </p>
-            </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
-              <Upload className="size-4" />
-              {uploading ? "Enviando..." : "Trocar Foto"}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploading}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleAboutImageUpload(file);
-                }}
-              />
-            </label>
-          </div>
+            {/* Foto da Seção Sobre */}
+            <section className="rounded-2xl border border-border bg-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                    <ImageIcon className="size-5 text-primary" />
+                    Foto da Seção &ldquo;Sobre&rdquo;
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Imagem vertical exibida ao lado de &ldquo;Nossa história&rdquo; (proporção 4:5,
+                    ex.: 832x1040px).
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                  <Upload className="size-4" />
+                  {uploading ? "Enviando..." : "Trocar Foto"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleAboutImageUpload(file);
+                    }}
+                  />
+                </label>
+              </div>
 
-          {aboutPreviewUrl && !aboutPreviewError && (
-            <div className="mt-4 overflow-hidden rounded-xl border border-border">
-              <img
-                src={aboutPreviewUrl}
-                alt="Foto atual da seção Sobre"
-                onError={() => setAboutPreviewError(true)}
-                className="h-56 w-44 object-cover"
-              />
-            </div>
-          )}
-        </section>
+              {aboutPreviewUrl && !aboutPreviewError && (
+                <div className="mt-4 overflow-hidden rounded-xl border border-border">
+                  <img
+                    src={aboutPreviewUrl}
+                    alt="Foto atual da seção Sobre"
+                    onError={() => setAboutPreviewError(true)}
+                    className="h-56 w-44 object-cover"
+                  />
+                </div>
+              )}
+            </section>
+          </>
+        )}
 
-        {/* Cadastro / Edição de Kits */}
-        <section className="rounded-2xl border border-border bg-card p-6">
+        {activeTab === "pieces" && (
+          <PieceInventoryTab
+            pieces={rentalPieces}
+            loading={loadingData}
+            uploading={uploading}
+            onUploadImage={(file) => uploadImageToStorage(file, "pieces")}
+            onCreatePiece={handleCreatePiece}
+            onUpdatePiece={handleUpdatePiece}
+            onDeletePiece={handleDeletePiece}
+          />
+        )}
+
+        {activeTab === "kits" && (
+          <>
+            {/* Cadastro / Edição de Kits */}
+            <section className="rounded-2xl border border-border bg-card p-6">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
             <Package className="size-5 text-primary" />
             {editingId ? "Editar Kit / Peça" : "Novo Kit / Peça"}
@@ -724,10 +846,10 @@ function AdminPage() {
             <KitItemsManager
               items={kitItems}
               onChange={setKitItems}
-              reusablePieces={reusablePieces}
+              inventoryPieces={inventoryCatalog}
+              onQuickCreatePiece={handleCreatePiece}
               onUploadImage={(file) => uploadImageToStorage(file, "pieces")}
               uploading={uploading}
-              description={description}
             />
 
             <div className="sm:col-span-2">
@@ -882,6 +1004,8 @@ function AdminPage() {
             </ul>
           )}
         </section>
+          </>
+        )}
       </main>
     </div>
   );

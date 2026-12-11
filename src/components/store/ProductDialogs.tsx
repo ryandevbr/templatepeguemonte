@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { storeConfig } from "@/config/store.config";
 import type { Product } from "@/data/catalog";
-import { resolveKitItems } from "@/lib/kit-items";
+import { normalizeKitItems } from "@/lib/supabase";
 import {
   buildAvailabilityMessage,
   formatBRL,
@@ -75,7 +75,10 @@ export function ProductDetailDialog() {
 function ProductDetail({ product }: { product: Product }) {
   const { addItem, openDateCheck, openDetail } = useStore();
   const [size, setSize] = useState<string | null>(defaultSize(product));
-  const kitItems = resolveKitItems(product);
+  const kitItems =
+    product.kitItems && product.kitItems.length > 0
+      ? product.kitItems
+      : normalizeKitItems((product as { kit_items?: unknown }).kit_items);
 
   return (
     <div className="grid md:grid-cols-2 md:items-start">

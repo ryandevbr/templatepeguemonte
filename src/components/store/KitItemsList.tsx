@@ -45,7 +45,7 @@ export function KitItemsList({ items }: { items: KitItem[] }) {
                 <p className="truncate text-sm font-semibold leading-tight text-foreground">
                   {item.name}
                 </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="mt-0.5 text-xs opacity-75">
                   Quantidade: {item.quantity}
                 </p>
               </div>

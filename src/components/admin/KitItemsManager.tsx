@@ -1,7 +1,9 @@
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Layers,
+  Minus,
   Package,
   Plus,
   Search,
@@ -11,28 +13,28 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { KitItem } from "@/data/catalog";
-import { parseDescriptionToKitItems } from "@/lib/kit-items";
-
-export interface ReusablePiece {
-  id: string;
-  name: string;
-  image?: string;
-  dimensions?: string;
-  notes?: string;
-}
+import { processPieceImageToWhiteSquare } from "@/lib/piece-image";
+import {
+  PIECE_CATEGORIES,
+  type PieceCategory,
+  type RentalPiece,
+  type RentalPieceInput,
+} from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 
 interface KitItemsManagerProps {
   items: KitItem[];
   onChange: (next: KitItem[]) => void;
-  reusablePieces: ReusablePiece[];
+  inventoryPieces: RentalPiece[];
+  onQuickCreatePiece: (input: RentalPieceInput) => Promise<RentalPiece | null>;
   onUploadImage: (file: File) => Promise<string | null>;
   uploading: boolean;
-  description?: string;
 }
 
 function createItemId(): string {
@@ -45,81 +47,74 @@ function createItemId(): string {
 export function KitItemsManager({
   items,
   onChange,
-  reusablePieces,
+  inventoryPieces,
+  onQuickCreatePiece,
   onUploadImage,
   uploading,
-  description = "",
 }: KitItemsManagerProps) {
-  const [reuseQuery, setReuseQuery] = useState("");
-  const [showReuseList, setShowReuseList] = useState(false);
+  // Filtros do Catálogo Visual do Acervo
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("Todas");
 
-  const filteredReusable = useMemo(() => {
-    const q = reuseQuery
+  // Formulário de cadastro rápido sem sair do kit
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [quickName, setQuickName] = useState("");
+  const [quickCategory, setQuickCategory] = useState<PieceCategory>("Bandejas & Doceiras");
+  const [quickImage, setQuickImage] = useState("");
+  const [quickDimensions, setQuickDimensions] = useState("");
+  const [quickNotes, setQuickNotes] = useState("");
+  const [quickAutoWhite, setQuickAutoWhite] = useState(true);
+  const [processingQuickImg, setProcessingQuickImg] = useState(false);
+  const [savingQuick, setSavingQuick] = useState(false);
+
+  const filteredPieces = useMemo(() => {
+    const q = searchQuery
       .trim()
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
-    if (!q) return reusablePieces.slice(0, 8);
-    return reusablePieces
-      .filter((p) =>
-        p.name
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .includes(q),
-      )
-      .slice(0, 8);
-  }, [reusablePieces, reuseQuery]);
 
-  function handleAddEmptyRow() {
-    onChange([
-      ...items,
-      {
-        id: createItemId(),
-        name: "",
-        quantity: 1,
-      },
-    ]);
-  }
+    return inventoryPieces.filter((piece) => {
+      if (selectedCategory !== "Todas" && piece.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = `${piece.name} ${piece.category} ${piece.dimensions ?? ""}`
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      return haystack.includes(q);
+    });
+  }, [inventoryPieces, searchQuery, selectedCategory]);
 
-  function handleUpdateField(
-    id: string,
-    field: "name" | "quantity" | "image" | "dimensions" | "notes",
-    value: string | number,
-  ) {
-    onChange(
-      items.map((item) => {
-        if (item.id !== id) return item;
-        if (field === "quantity") {
-          const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
-          return { ...item, quantity: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1 };
-        }
-        const strVal = String(value);
-        if (field === "name") {
-          return { ...item, name: strVal };
-        }
-        const next: KitItem = { ...item };
-        if (strVal.trim()) {
-          next[field] = strVal;
-        } else {
-          delete next[field];
-        }
-        return next;
-      }),
-    );
-  }
+  // Mapa rápido para saber se a peça já está no kit e sua quantidade atual
+  const selectedQtyByPiece = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of items) {
+      const key = item.pieceId || item.name.trim().toLowerCase();
+      map.set(key, (map.get(key) ?? 0) + item.quantity);
+    }
+    return map;
+  }, [items]);
 
-  function handleReusePiece(piece: ReusablePiece) {
+  function handleSelectInventoryPiece(piece: RentalPiece) {
     const existingIndex = items.findIndex(
       (item) =>
         (item.pieceId && item.pieceId === piece.id) ||
-        (item.name.trim() && item.name.trim().toLowerCase() === piece.name.trim().toLowerCase()),
+        item.name.trim().toLowerCase() === piece.name.trim().toLowerCase(),
     );
 
     if (existingIndex >= 0) {
       onChange(
         items.map((item, idx) =>
-          idx === existingIndex ? { ...item, quantity: item.quantity + 1 } : item,
+          idx === existingIndex
+            ? {
+                ...item,
+                pieceId: piece.id,
+                image: piece.image || item.image || "",
+                quantity: item.quantity + 1,
+              }
+            : item,
         ),
       );
     } else {
@@ -130,25 +125,90 @@ export function KitItemsManager({
           pieceId: piece.id,
           name: piece.name,
           quantity: 1,
-          ...(piece.image ? { image: piece.image } : {}),
+          image: piece.image || "",
           ...(piece.dimensions ? { dimensions: piece.dimensions } : {}),
           ...(piece.notes ? { notes: piece.notes } : {}),
         },
       ]);
     }
-
-    setReuseQuery("");
-    setShowReuseList(false);
   }
 
-  function handleImportFromDescription() {
-    const parsed = parseDescriptionToKitItems(description);
-    if (parsed.length === 0) return;
+  async function handleQuickImageUpload(file: File) {
+    setProcessingQuickImg(true);
+    try {
+      const readyFile = quickAutoWhite
+        ? await processPieceImageToWhiteSquare(file, { removeLightBackground: true })
+        : file;
+      const url = await onUploadImage(readyFile);
+      if (url) setQuickImage(url);
+    } finally {
+      setProcessingQuickImg(false);
+    }
+  }
+
+  async function handleQuickCreateSubmit() {
+    const trimmed = quickName.trim();
+    if (!trimmed) {
+      toast.error("Informe o nome da peça.");
+      return;
+    }
+
+    setSavingQuick(true);
+    try {
+      const payload: RentalPieceInput = {
+        name: trimmed,
+        category: quickCategory,
+        ...(quickImage.trim() ? { image: quickImage.trim() } : {}),
+        ...(quickDimensions.trim() ? { dimensions: quickDimensions.trim() } : {}),
+        ...(quickNotes.trim() ? { notes: quickNotes.trim() } : {}),
+      };
+
+      const created = await onQuickCreatePiece(payload);
+
+      if (created) {
+        handleSelectInventoryPiece(created);
+      } else {
+        // Fallback local caso a tabela rental_pieces ainda não exista no banco
+        onChange([
+          ...items,
+          {
+            id: createItemId(),
+            pieceId: createItemId(),
+            name: trimmed,
+            quantity: 1,
+            image: quickImage.trim(),
+            ...(quickDimensions.trim() ? { dimensions: quickDimensions.trim() } : {}),
+            ...(quickNotes.trim() ? { notes: quickNotes.trim() } : {}),
+          },
+        ]);
+      }
+
+      setQuickName("");
+      setQuickImage("");
+      setQuickDimensions("");
+      setQuickNotes("");
+      setShowQuickCreate(false);
+    } finally {
+      setSavingQuick(false);
+    }
+  }
+
+  function handleChangeQty(id: string, delta: number) {
     onChange(
-      parsed.map((item) => ({
-        ...item,
-        id: createItemId(),
-      })),
+      items.map((item) =>
+        item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item,
+      ),
+    );
+  }
+
+  function handleSetQty(id: string, raw: string) {
+    const parsed = Number.parseInt(raw, 10);
+    onChange(
+      items.map((item) =>
+        item.id === id
+          ? { ...item, quantity: Number.isFinite(parsed) && parsed >= 1 ? parsed : 1 }
+          : item,
+      ),
     );
   }
 
@@ -168,252 +228,360 @@ export function KitItemsManager({
 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-muted/25 p-4 sm:col-span-2">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Layers className="size-4 text-primary" />
-            Itens inclusos no Kit ({items.length})
+            Montador Visual do Kit — Peças do Acervo ({items.length})
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Cada linha abaixo aparece como um card individual na vitrine, com foto, quantidade e
-            botão de detalhes (?).
+            Clique nas peças do seu acervo para incluir no kit. Clicar novamente aumenta a
+            quantidade.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {items.length === 0 && description.trim().length > 0 && (
+        <Button
+          type="button"
+          size="sm"
+          variant={showQuickCreate ? "outline" : "secondary"}
+          onClick={() => setShowQuickCreate((prev) => !prev)}
+          className="rounded-full text-xs"
+        >
+          {showQuickCreate ? (
+            <>
+              <X className="mr-1 size-3.5" />
+              Fechar cadastro rápido
+            </>
+          ) : (
+            <>
+              <Plus className="mr-1 size-3.5" />
+              Cadastrar peça rápida sem sair do kit
+            </>
+          )}
+        </Button>
+      </div>
+
+      {/* Cadastro rápido de nova peça (salva em rental_pieces + adiciona ao kit) */}
+      {showQuickCreate && (
+        <div className="grid gap-3 rounded-xl border border-primary/30 bg-card p-3.5 sm:grid-cols-12">
+          <div className="sm:col-span-12">
+            <p className="text-xs font-semibold text-primary">
+              Nova peça rápida (salva no Acervo e adiciona ao kit automaticamente)
+            </p>
+          </div>
+
+          <div className="sm:col-span-6">
+            <Label htmlFor="quick-piece-name" className="text-xs">
+              Nome da peça *
+            </Label>
+            <Input
+              id="quick-piece-name"
+              value={quickName}
+              onChange={(e) => setQuickName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleQuickCreateSubmit();
+                }
+              }}
+              placeholder="Ex.: Doceira Mostarda"
+              className="mt-1 h-9 text-sm"
+            />
+          </div>
+
+          <div className="sm:col-span-6">
+            <Label htmlFor="quick-piece-cat" className="text-xs">
+              Categoria
+            </Label>
+            <select
+              id="quick-piece-cat"
+              value={quickCategory}
+              onChange={(e) => setQuickCategory(e.target.value as PieceCategory)}
+              className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+            >
+              {PIECE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-6">
+            <Label htmlFor="quick-piece-dim" className="text-xs">
+              Medidas (opcional)
+            </Label>
+            <Input
+              id="quick-piece-dim"
+              value={quickDimensions}
+              onChange={(e) => setQuickDimensions(e.target.value)}
+              placeholder="Ex.: 30cm diâmetro"
+              className="mt-1 h-9 text-sm"
+            />
+          </div>
+
+          <div className="sm:col-span-6">
+            <Label htmlFor="quick-piece-notes" className="text-xs">
+              Observação (?) (opcional)
+            </Label>
+            <Input
+              id="quick-piece-notes"
+              value={quickNotes}
+              onChange={(e) => setQuickNotes(e.target.value)}
+              placeholder="Ex.: Cerâmica fosca"
+              className="mt-1 h-9 text-sm"
+            />
+          </div>
+
+          <div className="sm:col-span-12">
+            <Label htmlFor="quick-piece-img" className="text-xs">
+              Foto da peça (Upload ou URL)
+            </Label>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {quickImage && (
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white p-0.5">
+                  <img src={quickImage} alt="" className="h-full w-full object-contain" />
+                </div>
+              )}
+              <Input
+                id="quick-piece-img"
+                value={quickImage}
+                onChange={(e) => setQuickImage(e.target.value)}
+                placeholder="https://..."
+                className="h-9 flex-1 text-sm"
+              />
+              <label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent">
+                <Upload className="size-3.5" />
+                {processingQuickImg ? "Processando..." : "Upload"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploading || processingQuickImg || savingQuick}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    await handleQuickImageUpload(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={quickAutoWhite}
+                onChange={(e) => setQuickAutoWhite(e.target.checked)}
+                className="accent-primary"
+              />
+              <Sparkles className="size-3 text-primary" />
+              Padronizar em quadrado branco (limpar fundo claro)
+            </label>
+          </div>
+
+          <div className="flex items-center gap-2 sm:col-span-12">
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              onClick={handleImportFromDescription}
-              className="rounded-full text-xs"
+              onClick={() => void handleQuickCreateSubmit()}
+              disabled={!quickName.trim() || uploading || processingQuickImg || savingQuick}
+              className="rounded-full"
             >
-              <Sparkles className="mr-1.5 size-3.5 text-primary" />
-              Extrair da descrição
+              <Plus className="mr-1 size-3.5" />
+              {savingQuick ? "Salvando..." : "Salvar no acervo e adicionar ao kit"}
             </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={handleAddEmptyRow}
-            className="rounded-full"
-          >
-            <Plus className="mr-1 size-3.5" />
-            Adicionar item ao kit
-          </Button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Reutilizar peça já cadastrada em outros kits ou na tabela rental_pieces */}
-      {reusablePieces.length > 0 && (
-        <div className="relative">
-          <Label htmlFor="reuse-piece-search" className="text-xs font-medium">
-            Reutilizar peça já cadastrada (puxa nome e foto em 1 clique)
-          </Label>
-          <div className="relative mt-1">
+      {/* 1. Catálogo Visual do Acervo (busca + filtro por categoria + miniaturas clicáveis) */}
+      <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
-              id="reuse-piece-search"
-              value={reuseQuery}
-              onFocus={() => setShowReuseList(true)}
-              onBlur={() => {
-                window.setTimeout(() => setShowReuseList(false), 180);
-              }}
-              onChange={(e) => {
-                setReuseQuery(e.target.value);
-                setShowReuseList(true);
-              }}
-              placeholder="Buscar Doceira, Painel, Tapete já usado em outro kit..."
-              className="bg-background pl-9 pr-8 text-sm"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar peça no acervo (ex.: Doceira, Painel, Tapete)..."
+              className="h-9 rounded-full bg-background pl-9 pr-8 text-sm"
             />
-            {reuseQuery && (
+            {searchQuery && (
               <button
                 type="button"
-                aria-label="Limpar busca de peça"
-                onClick={() => setReuseQuery("")}
+                aria-label="Limpar busca"
+                onClick={() => setSearchQuery("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="size-3.5" />
               </button>
             )}
           </div>
+        </div>
 
-          {showReuseList && filteredReusable.length > 0 && (
-            <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-lg">
-              {filteredReusable.map((piece) => (
-                <li key={piece.id}>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleReusePiece(piece);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-muted"
-                  >
-                    {piece.image ? (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-white p-0.5">
-                        <img
-                          src={piece.image}
-                          alt={piece.name}
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/60 text-primary">
-                        <Package className="size-4" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-foreground">{piece.name}</p>
-                      {piece.dimensions && (
-                        <p className="truncate text-xs text-muted-foreground">{piece.dimensions}</p>
-                      )}
-                    </div>
-                    <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      + Usar
+        <div className="flex flex-wrap gap-1.5">
+          {["Todas", ...PIECE_CATEGORIES].map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={cn(
+                  "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                  active
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:border-primary/60",
+                )}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        {filteredPieces.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-5 text-center text-xs text-muted-foreground">
+            {inventoryPieces.length === 0
+              ? 'Seu acervo ainda está vazio. Use o botão "+ Cadastrar peça rápida sem sair do kit" ou a aba "Acervo de Peças" no topo.'
+              : "Nenhuma peça encontrada com esse filtro."}
+          </div>
+        ) : (
+          <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
+            {filteredPieces.map((piece) => {
+              const selectedQty =
+                selectedQtyByPiece.get(piece.id) ??
+                selectedQtyByPiece.get(piece.name.trim().toLowerCase()) ??
+                0;
+              const isSelected = selectedQty > 0;
+
+              return (
+                <button
+                  key={piece.id}
+                  type="button"
+                  onClick={() => handleSelectInventoryPiece(piece)}
+                  className={cn(
+                    "group relative flex cursor-pointer flex-col items-center rounded-xl border p-2 text-center transition-all hover:border-primary",
+                    isSelected
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                      : "border-border bg-background",
+                  )}
+                >
+                  {isSelected && (
+                    <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
+                      <Check className="size-2.5" />
+                      {selectedQty}x
                     </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* Repetidor editável de itens */}
-      {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-6 text-center">
-          <p className="text-sm text-muted-foreground">
-            Nenhum item individual cadastrado ainda. Clique em{" "}
-            <strong className="font-semibold text-foreground">+ Adicionar item ao kit</strong> para
-            incluir peças com foto e quantidade.
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-3">
-          {items.map((item, idx) => (
-            <li
-              key={item.id}
-              className="rounded-xl border border-border bg-card p-3 shadow-2xs"
-            >
-              <div className="flex flex-wrap items-start gap-3">
-                {/* Foto da peça (preview + upload) */}
-                <div className="flex flex-col items-center gap-1.5">
-                  {item.image ? (
-                    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white">
-                      <img
-                        src={item.image}
-                        alt={item.name || "Peça do kit"}
-                        className="h-full w-full object-contain p-1"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60 text-primary">
-                      <Package className="size-5" />
-                    </div>
                   )}
 
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent">
-                    <Upload className="size-3" />
-                    Foto
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={uploading}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const url = await onUploadImage(file);
-                        if (url) handleUpdateField(item.id, "image", url);
-                        e.target.value = "";
-                      }}
+                  <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white p-1">
+                    {piece.image ? (
+                      <img
+                        src={piece.image}
+                        alt={piece.name}
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <Package className="size-6 text-muted-foreground/50" />
+                    )}
+                  </div>
+
+                  <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-tight text-foreground">
+                    {piece.name}
+                  </p>
+                  {piece.dimensions && (
+                    <p className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">
+                      {piece.dimensions}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 2. Lista de Itens Selecionados no Kit */}
+      <div className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Itens selecionados neste kit ({items.length})
+        </p>
+
+        {items.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-4 text-center text-xs text-muted-foreground">
+            Nenhuma peça selecionada ainda. Clique nas peças do acervo acima para montar o kit.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {items.map((item, idx) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-2.5"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-white">
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="h-full w-full object-contain p-1"
                     />
-                  </label>
+                  ) : (
+                    <Package className="size-5 text-primary" />
+                  )}
                 </div>
 
-                {/* Campos editáveis da peça */}
-                <div className="grid min-w-0 flex-1 gap-2.5 sm:grid-cols-12">
-                  <div className="sm:col-span-8">
-                    <Label htmlFor={`item-name-${item.id}`} className="text-[11px]">
-                      Nome da peça *
-                    </Label>
-                    <Input
-                      id={`item-name-${item.id}`}
-                      value={item.name}
-                      onChange={(e) => handleUpdateField(item.id, "name", e.target.value)}
-                      placeholder="Ex.: Doceira Mostarda, Tapete Cor de Areia..."
-                      className="mt-1 h-9 text-sm"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <Label htmlFor={`item-qty-${item.id}`} className="text-[11px]">
-                      Quantidade
-                    </Label>
-                    <Input
-                      id={`item-qty-${item.id}`}
-                      type="number"
-                      min={1}
-                      value={item.quantity}
-                      onChange={(e) => handleUpdateField(item.id, "quantity", e.target.value)}
-                      className="mt-1 h-9 text-sm"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <Label htmlFor={`item-dim-${item.id}`} className="text-[11px]">
-                      Medidas (opcional)
-                    </Label>
-                    <Input
-                      id={`item-dim-${item.id}`}
-                      value={item.dimensions || ""}
-                      onChange={(e) => handleUpdateField(item.id, "dimensions", e.target.value)}
-                      placeholder="Ex.: 2,10m x 1,00m"
-                      className="mt-1 h-8 text-xs"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <Label htmlFor={`item-notes-${item.id}`} className="text-[11px]">
-                      Observação (?) (opcional)
-                    </Label>
-                    <Input
-                      id={`item-notes-${item.id}`}
-                      value={item.notes || ""}
-                      onChange={(e) => handleUpdateField(item.id, "notes", e.target.value)}
-                      placeholder="Ex.: Com capa sublimada"
-                      className="mt-1 h-8 text-xs"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <Label htmlFor={`item-img-url-${item.id}`} className="text-[11px]">
-                      URL da foto (opcional)
-                    </Label>
-                    <Input
-                      id={`item-img-url-${item.id}`}
-                      value={item.image || ""}
-                      onChange={(e) => handleUpdateField(item.id, "image", e.target.value)}
-                      placeholder="https://..."
-                      className="mt-1 h-8 text-xs"
-                    />
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-foreground">{item.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Quantidade: {item.quantity}
+                    {item.dimensions ? ` • ${item.dimensions}` : ""}
+                  </p>
                 </div>
 
-                {/* Ações de reordenar e remover */}
-                <div className="flex shrink-0 items-center gap-1 sm:flex-col">
+                {/* Controle - [ 1 ] + */}
+                <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
                     className="size-7"
-                    aria-label={`Mover ${item.name || "item"} para cima`}
+                    aria-label={`Diminuir quantidade de ${item.name}`}
+                    disabled={item.quantity <= 1}
+                    onClick={() => handleChangeQty(item.id, -1)}
+                  >
+                    <Minus className="size-3.5" />
+                  </Button>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    onChange={(e) => handleSetQty(item.id, e.target.value)}
+                    aria-label={`Quantidade de ${item.name}`}
+                    className="h-7 w-12 px-1 text-center text-xs font-semibold"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Aumentar quantidade de ${item.name}`}
+                    onClick={() => handleChangeQty(item.id, 1)}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+
+                  <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Mover ${item.name} para cima`}
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, -1)}
                   >
@@ -424,7 +592,7 @@ export function KitItemsManager({
                     variant="outline"
                     size="icon"
                     className="size-7"
-                    aria-label={`Mover ${item.name || "item"} para baixo`}
+                    aria-label={`Mover ${item.name} para baixo`}
                     disabled={idx === items.length - 1}
                     onClick={() => handleMove(idx, 1)}
                   >
@@ -435,17 +603,17 @@ export function KitItemsManager({
                     variant="outline"
                     size="icon"
                     className="size-7"
-                    aria-label={`Remover ${item.name || "item"}`}
+                    aria-label={`Remover ${item.name}`}
                     onClick={() => handleRemoveItem(item.id)}
                   >
                     <Trash2 className="size-3.5 text-destructive" />
                   </Button>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
