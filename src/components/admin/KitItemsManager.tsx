@@ -398,7 +398,7 @@ export function KitItemsManager({
       {/* 1. Catálogo Visual do Acervo (busca + filtro por categoria + miniaturas clicáveis) */}
       <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-50 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"

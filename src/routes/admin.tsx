@@ -466,7 +466,7 @@ function AdminPage() {
           id: item.id,
           pieceId: item.pieceId || item.id,
           name: trimmedName,
-          quantity: Math.max(1, Math.round(item.quantity || 1)),
+          quantity: Math.max(1, Math.fround(item.quantity || 1)),
           image: trimmedImage,
           ...(trimmedDim ? { dimensions: trimmedDim } : {}),
           ...(trimmedNotes ? { notes: trimmedNotes } : {}),
